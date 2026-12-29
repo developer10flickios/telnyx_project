@@ -1,8 +1,10 @@
 import "server-only";
 import { connectToDatabase } from "@/lib/db/mongoose";
+import { getMergedDisplayTags, normalizeTagValue } from "@/lib/number-tags";
 import { canonicalPhoneDigits, toE164 } from "@/lib/utils";
 import {
   DEFAULT_PRODUCT_RULES,
+  PortalSettingsModel,
   TelnyxCallModel,
   TelnyxCampaignModel,
   TelnyxMessageModel,
@@ -30,6 +32,7 @@ import {
 import { telnyxClient } from "@/server/telnyx/telnyx-client";
 import type {
   NumberReleaseSnapshot,
+  ProductProjectSummary,
   ReleasedNumberRow,
   TelnyxCallRow,
   TelnyxMessageRow,
@@ -57,6 +60,12 @@ export async function listPhoneNumbersInventory(): Promise<{
     estimatedMonthlyCost: number;
     byProduct: Record<string, number>;
     byCampaign: Record<string, number>;
+    byTag: Record<string, number>;
+    untaggedCount: number;
+    notedCount: number;
+    unnotedCount: number;
+    knownProducts: string[];
+    productSummaries: ProductProjectSummary[];
   };
   rows: TelnyxNumberRow[];
   releasedRows: ReleasedNumberRow[];
@@ -176,6 +185,14 @@ export async function listPhoneNumbersInventory(): Promise<{
 
   const byProduct: Record<string, number> = {};
   const byCampaign: Record<string, number> = {};
+  const byTag: Record<string, number> = {};
+  const productAccumMap = new Map<
+    string,
+    {
+      summary: ProductProjectSummary;
+      tagCounts: Map<string, number>;
+    }
+  >();
   let used = 0;
   let available = 0;
   let idle_30d = 0;
@@ -187,6 +204,9 @@ export async function listPhoneNumbersInventory(): Promise<{
   let used_30d = 0;
   let idle_30d_plus = 0;
   let never = 0;
+  let untaggedCount = 0;
+  let notedCount = 0;
+  let unnotedCount = 0;
   let estimatedMonthlyCost = 0;
 
   for (const doc of numberDocs) {
@@ -269,6 +289,64 @@ export async function listPhoneNumbersInventory(): Promise<{
 
     const ms = msgStatMap.get(doc.phoneDigits);
     const cs = callStatMap.get(doc.phoneDigits);
+    const rowCost30d = Number(
+      ((ms?.cost30d ?? 0) + (cs?.cost30d ?? 0)).toFixed(4)
+    );
+    const displayTags = getMergedDisplayTags(doc.telnyxTags, doc.customTags);
+    const hasNote = Boolean(
+      doc.purposeNote?.trim() || doc.assignedOwnerLabel?.trim()
+    );
+
+    if (displayTags.length === 0) {
+      untaggedCount += 1;
+    } else {
+      for (const tg of displayTags) {
+        byTag[tg] = (byTag[tg] || 0) + 1;
+      }
+    }
+    if (hasNote) notedCount += 1;
+    else unnotedCount += 1;
+
+    let prodAcc = productAccumMap.get(product);
+    if (!prodAcc) {
+      prodAcc = {
+        summary: {
+          product,
+          total: 0,
+          used: 0,
+          available: 0,
+          idle_30d: 0,
+          protectedCount: 0,
+          monthlyMrc: 0,
+          cost30d: 0,
+          outbound30d: 0,
+          inbound30d: 0,
+          calls30d: 0,
+          taggedCount: 0,
+          notedCount: 0,
+          topTags: [],
+        },
+        tagCounts: new Map<string, number>(),
+      };
+      productAccumMap.set(product, prodAcc);
+    }
+    prodAcc.summary.total += 1;
+    if (usageStatus === "used") prodAcc.summary.used += 1;
+    else if (usageStatus === "available") prodAcc.summary.available += 1;
+    else prodAcc.summary.idle_30d += 1;
+    if (locked) prodAcc.summary.protectedCount += 1;
+    prodAcc.summary.monthlyMrc = round2(
+      prodAcc.summary.monthlyMrc + effectiveMonthlyMrc
+    );
+    prodAcc.summary.cost30d = round4(prodAcc.summary.cost30d + rowCost30d);
+    prodAcc.summary.outbound30d += ms?.outbound30d ?? 0;
+    prodAcc.summary.inbound30d += ms?.inbound30d ?? 0;
+    prodAcc.summary.calls30d += cs?.calls30d ?? 0;
+    if (displayTags.length > 0) prodAcc.summary.taggedCount += 1;
+    if (hasNote) prodAcc.summary.notedCount += 1;
+    for (const tg of displayTags) {
+      prodAcc.tagCounts.set(tg, (prodAcc.tagCounts.get(tg) ?? 0) + 1);
+    }
 
     rows.push({
       phoneDigits: doc.phoneDigits,
@@ -321,12 +399,36 @@ export async function listPhoneNumbersInventory(): Promise<{
       outboundCount30d: ms?.outbound30d ?? 0,
       inboundCount30d: ms?.inbound30d ?? 0,
       callCount30d: cs?.calls30d ?? 0,
-      cost30d: Number(((ms?.cost30d ?? 0) + (cs?.cost30d ?? 0)).toFixed(4)),
+      cost30d: rowCost30d,
       liveHydratedAt: doc.liveHydratedAt
         ? new Date(doc.liveHydratedAt).toISOString()
         : null,
     });
   }
+
+  const productSummaries: ProductProjectSummary[] = [
+    ...productAccumMap.values(),
+  ]
+    .map(({ summary: s, tagCounts }) => ({
+      ...s,
+      topTags: [...tagCounts.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, 4)
+        .map(([tg]) => tg),
+    }))
+    .sort(
+      (a, b) => b.total - a.total || a.product.localeCompare(b.product)
+    );
+
+  const knownProducts = [
+    ...new Set(
+      [
+        ...rules.map((r) => r.productName.trim()),
+        ...((settings.customProducts ?? []).map((p) => String(p).trim())),
+        ...Object.keys(byProduct),
+      ].filter(Boolean)
+    ),
+  ].sort((a, b) => a.localeCompare(b));
 
   releasedRows.sort((a, b) =>
     String(b.releasedAt ?? "").localeCompare(String(a.releasedAt ?? ""))
@@ -350,6 +452,12 @@ export async function listPhoneNumbersInventory(): Promise<{
       estimatedMonthlyCost: Number(estimatedMonthlyCost.toFixed(2)),
       byProduct,
       byCampaign,
+      byTag,
+      untaggedCount,
+      notedCount,
+      unnotedCount,
+      knownProducts,
+      productSummaries,
     },
     rows,
     releasedRows,
@@ -636,7 +744,7 @@ export async function updatePhoneNumberConfiguration(
       ? [
           ...new Set(
             payload.customTags
-              .map((t) => String(t ?? "").trim().slice(0, 40))
+              .map((t) => normalizeTagValue(t))
               .filter(Boolean)
           ),
         ].slice(0, 15)
@@ -819,6 +927,7 @@ export async function updatePhoneNumberConfiguration(
         productOverride,
         usageStatusOverride,
         customTags,
+        ...(payload.customTags !== undefined ? { telnyxTags: syncedTags } : {}),
         doNotRelease,
         messagingProfileId: nextProfileId,
         profileName: nextProfileName,
@@ -835,9 +944,220 @@ export async function updatePhoneNumberConfiguration(
     }
   ).exec();
 
+  if (productOverride) {
+    await PortalSettingsModel.updateOne(
+      { key: "global" },
+      { $addToSet: { customProducts: productOverride } },
+      { upsert: true }
+    ).exec();
+  }
+
   return {
     phoneNumber: e164,
     telnyxSynced: tagSync.synced,
+    warnings,
+  };
+}
+
+export interface BulkMarkNumbersInput {
+  phoneNumbers: string[];
+  productOverride?: string | null;
+  clearProductOverride?: boolean;
+  assignedOwnerLabel?: string | null;
+  clearAssignedOwner?: boolean;
+  purposeNote?: string | null;
+  clearPurposeNote?: boolean;
+  addTags?: string[];
+  removeTags?: string[];
+  usageStatusOverride?: "used" | "available" | "auto";
+  doNotRelease?: boolean;
+}
+
+export async function bulkUpdateNumbersGovernance(
+  params: BulkMarkNumbersInput
+): Promise<{
+  updatedCount: number;
+  phoneNumbers: string[];
+  warnings: string[];
+}> {
+  await connectToDatabase();
+
+  const targets: Array<{ e164: string; digits: string }> = [];
+  const seen = new Set<string>();
+  for (const raw of params.phoneNumbers ?? []) {
+    const e164 = toE164(raw);
+    const digits = canonicalPhoneDigits(e164);
+    if (!e164 || !digits || seen.has(digits)) continue;
+    seen.add(digits);
+    targets.push({ e164, digits });
+  }
+
+  if (targets.length === 0) {
+    throw new Error("Select at least one valid phone number to mark.");
+  }
+
+  const clean = (v: string | null | undefined, max: number) => {
+    if (v == null) return null;
+    const t = String(v).trim();
+    return t ? t.slice(0, max) : null;
+  };
+
+  const docs = await TelnyxNumberModel.find({
+    phoneDigits: { $in: targets.map((t) => t.digits) },
+  })
+    .lean()
+    .exec();
+
+  if (docs.length === 0) {
+    throw new Error("No matching phone numbers found in synced inventory.");
+  }
+
+  const addTagsNorm = [
+    ...new Set((params.addTags ?? []).map((t) => normalizeTagValue(t)).filter(Boolean)),
+  ];
+  const removeTagsLower = new Set(
+    (params.removeTags ?? [])
+      .map((t) => normalizeTagValue(t).toLowerCase())
+      .filter(Boolean)
+  );
+
+  const dbOps: any[] = [];
+  const telnyxBatchGroups = new Map<
+    string,
+    { tags: string[]; customerReference: string; phoneNumbers: string[] }
+  >();
+  const updatedPhones: string[] = [];
+
+  const nextSharedProductOverride = params.clearProductOverride
+    ? null
+    : params.productOverride !== undefined
+      ? clean(params.productOverride, 80)
+      : undefined;
+
+  for (const doc of docs) {
+    const productOverride =
+      nextSharedProductOverride !== undefined
+        ? nextSharedProductOverride
+        : doc.productOverride ?? null;
+
+    const assignedOwnerLabel = params.clearAssignedOwner
+      ? null
+      : params.assignedOwnerLabel !== undefined
+        ? clean(params.assignedOwnerLabel, 120)
+        : doc.assignedOwnerLabel ?? null;
+
+    const purposeNote = params.clearPurposeNote
+      ? null
+      : params.purposeNote !== undefined
+        ? clean(params.purposeNote, 500)
+        : doc.purposeNote ?? null;
+
+    const usageStatusOverride =
+      params.usageStatusOverride === "auto"
+        ? null
+        : params.usageStatusOverride === "used" ||
+            params.usageStatusOverride === "available"
+          ? params.usageStatusOverride
+          : doc.usageStatusOverride ?? null;
+
+    const doNotRelease =
+      typeof params.doNotRelease === "boolean"
+        ? params.doNotRelease
+        : Boolean(doc.doNotRelease);
+
+    const baseTags = getMergedDisplayTags(doc.telnyxTags, doc.customTags).filter(
+      (t) => !removeTagsLower.has(t.toLowerCase())
+    );
+    const seenLower = new Set(baseTags.map((t) => t.toLowerCase()));
+    for (const tg of addTagsNorm) {
+      if (!seenLower.has(tg.toLowerCase())) {
+        seenLower.add(tg.toLowerCase());
+        baseTags.push(tg);
+      }
+    }
+    const customTags = baseTags.slice(0, 15);
+    const syncedTags = [...customTags];
+    if (doNotRelease) syncedTags.unshift("protected");
+
+    const customerRef = [productOverride, assignedOwnerLabel, purposeNote]
+      .filter(Boolean)
+      .join(" | ")
+      .slice(0, 120);
+
+    dbOps.push({
+      updateOne: {
+        filter: { phoneDigits: doc.phoneDigits },
+        update: {
+          $set: {
+            productOverride,
+            assignedOwnerLabel,
+            purposeNote,
+            usageStatusOverride,
+            doNotRelease,
+            customTags,
+            telnyxTags: syncedTags,
+            customerReference: customerRef || doc.customerReference || null,
+          },
+        },
+      },
+    });
+
+    updatedPhones.push(doc.phoneNumber);
+    const groupKey = JSON.stringify({ syncedTags, customerRef });
+    const grp = telnyxBatchGroups.get(groupKey) ?? {
+      tags: syncedTags,
+      customerReference: customerRef,
+      phoneNumbers: [],
+    };
+    grp.phoneNumbers.push(doc.phoneNumber);
+    telnyxBatchGroups.set(groupKey, grp);
+  }
+
+  await TelnyxNumberModel.bulkWrite(dbOps);
+
+  if (nextSharedProductOverride) {
+    await PortalSettingsModel.updateOne(
+      { key: "global" },
+      { $addToSet: { customProducts: nextSharedProductOverride } },
+      { upsert: true }
+    ).exec();
+  }
+
+  // Best-effort sync to Telnyx in chunks of 25 with concurrency 3
+  const warnings: string[] = [];
+  const jobs: Array<{
+    phoneNumbers: string[];
+    tags: string[];
+    customerReference: string;
+  }> = [];
+  for (const grp of telnyxBatchGroups.values()) {
+    for (let i = 0; i < grp.phoneNumbers.length; i += 25) {
+      jobs.push({
+        phoneNumbers: grp.phoneNumbers.slice(i, i + 25),
+        tags: grp.tags,
+        customerReference: grp.customerReference,
+      });
+    }
+  }
+
+  let jobIdx = 0;
+  const workers = Array.from(
+    { length: Math.min(3, jobs.length) },
+    async () => {
+      while (jobIdx < jobs.length) {
+        const j = jobs[jobIdx++];
+        const res = await telnyxClient.updatePhoneNumbersJob(j);
+        if (!res.synced && res.warning && warnings.length < 3) {
+          warnings.push(res.warning);
+        }
+      }
+    }
+  );
+  await Promise.all(workers);
+
+  return {
+    updatedCount: updatedPhones.length,
+    phoneNumbers: updatedPhones,
     warnings,
   };
 }

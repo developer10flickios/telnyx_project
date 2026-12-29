@@ -40,6 +40,10 @@ import {
   ProtectedBadge,
   UsageStatusBadge,
 } from "@/components/telnyx/status-pills";
+import {
+  NumberTagBadge,
+  ProductSwitchBar,
+} from "@/components/telnyx/tag-pills";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form-controls";
 import { Dialog } from "@/components/ui/overlays";
@@ -203,6 +207,9 @@ export default function BillingAndPricingFlowPage() {
         r.phoneNumber,
         r.phoneDigits,
         r.product,
+        r.assignedOwnerLabel,
+        r.purposeNote,
+        ...(r.tags ?? []),
         r.chargeType,
         r.campaignId,
         r.profileName,
@@ -1091,6 +1098,20 @@ export default function BillingAndPricingFlowPage() {
                     </Button>
                   </div>
 
+                  {d.productAttribution.length > 0 ? (
+                    <ProductSwitchBar
+                      value={numProduct}
+                      onChange={setNumProduct}
+                      products={d.productAttribution.map((p) => ({
+                        name: p.product,
+                        count: p.numberCount,
+                      }))}
+                      totalCount={d.numberCharges.length}
+                      allLabel="All Projects"
+                      label="Project"
+                    />
+                  ) : null}
+
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
                       <Label>Search Phone / Campaign / Profile</Label>
@@ -1176,14 +1197,30 @@ export default function BillingAndPricingFlowPage() {
                               {r.doNotRelease ? <ProtectedBadge /> : null}
                             </div>
                           </td>
-                          <td className="px-3 py-3">
+                          <td className="max-w-[260px] px-3 py-3">
                             <div className="font-semibold">{r.product}</div>
-                            <div className="mt-1">
+                            {r.assignedOwnerLabel ? (
+                              <div className="truncate text-xs font-medium text-foreground/80">
+                                {r.assignedOwnerLabel}
+                              </div>
+                            ) : null}
+                            {r.purposeNote ? (
+                              <div
+                                title={r.purposeNote}
+                                className="truncate text-xs text-muted-foreground"
+                              >
+                                {r.purposeNote}
+                              </div>
+                            ) : null}
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
                               {r.usageStatus === "released" ? (
                                 <Badge variant="secondary">Released</Badge>
                               ) : (
                                 <UsageStatusBadge status={r.usageStatus} />
                               )}
+                              {(r.tags ?? []).slice(0, 3).map((tg) => (
+                                <NumberTagBadge key={tg} tag={tg} size="xs" />
+                              ))}
                             </div>
                           </td>
                           <td className="px-3 py-3 text-right font-mono">

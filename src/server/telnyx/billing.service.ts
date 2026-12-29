@@ -1,5 +1,6 @@
 import "server-only";
 import { connectToDatabase } from "@/lib/db/mongoose";
+import { getMergedDisplayTags } from "@/lib/number-tags";
 import { canonicalPhoneDigits, toE164 } from "@/lib/utils";
 import {
   DEFAULT_PRODUCT_RULES,
@@ -538,6 +539,9 @@ export async function getBillingFlowOverview(params?: {
       doNotRelease: live?.doNotRelease ?? false,
       campaignId: live?.campaignId ?? null,
       profileName: live?.profileName ?? null,
+      tags: live ? getMergedDisplayTags(live.telnyxTags, live.customTags) : [],
+      purposeNote: live?.purposeNote ?? null,
+      assignedOwnerLabel: live?.assignedOwnerLabel ?? null,
       voiceForwardingEnabled: live?.voiceForwardingEnabled ?? nb.callForwardingMrc > 0,
       cnamListingEnabled: live?.cnamListingEnabled ?? nb.cnamMrc > 0,
       baseDidMrc: round2(nb.baseDidMrc),
@@ -568,6 +572,9 @@ export async function getBillingFlowOverview(params?: {
         doNotRelease: live.doNotRelease,
         campaignId: live.campaignId,
         profileName: live.profileName,
+        tags: getMergedDisplayTags(live.telnyxTags, live.customTags),
+        purposeNote: live.purposeNote ?? null,
+        assignedOwnerLabel: live.assignedOwnerLabel ?? null,
         voiceForwardingEnabled: live.voiceForwardingEnabled,
         cnamListingEnabled: live.cnamListingEnabled,
         baseDidMrc: round2(cb.baseDidMrc),

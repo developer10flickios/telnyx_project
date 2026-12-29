@@ -28,6 +28,10 @@ import {
   DirectionBadge,
   KpiStatCard,
 } from "@/components/telnyx/status-pills";
+import {
+  NumberTagBadge,
+  ProductSwitchBar,
+} from "@/components/telnyx/tag-pills";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form-controls";
 import {
@@ -143,7 +147,12 @@ function SmsAnalyticsContent() {
   });
 
   const d = smsQ.data;
-  const products = Object.keys(numbersQ.data?.summary?.byProduct ?? {}).sort();
+  const byProduct: Record<string, number> =
+    numbersQ.data?.summary?.byProduct ?? {};
+  const products = Object.keys(byProduct).sort();
+  const productSwitchItems = Object.entries(byProduct)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name, count]) => ({ name, count }));
 
   return (
     <div className="space-y-6">
@@ -241,6 +250,21 @@ function SmsAnalyticsContent() {
           </div>
         </form>
       </Card>
+
+      {/* Project / Product Switch Bar */}
+      {productSwitchItems.length > 0 ? (
+        <ProductSwitchBar
+          value={product}
+          onChange={(next) => {
+            setProduct(next);
+            setPage(1);
+          }}
+          products={productSwitchItems}
+          totalCount={numbersQ.data?.summary?.total}
+          allLabel="All Projects"
+          label="Project"
+        />
+      ) : null}
 
       {/* Complete Filters Toolbar */}
       <Card className="p-4 space-y-3">
@@ -531,13 +555,28 @@ function SmsAnalyticsContent() {
                       onClick={() => inspectNumber(n.phoneNumber)}
                       className="flex cursor-pointer items-center justify-between rounded-lg border border-border/70 px-3 py-2 hover:bg-accent/50"
                     >
-                      <div>
+                      <div className="min-w-0 pr-2">
                         <p className="font-mono font-semibold">
                           {formatPhoneDisplay(n.phoneNumber)}
                         </p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-[11px] font-medium text-muted-foreground">
                           {n.product}
+                          {n.assignedOwnerLabel
+                            ? ` · ${n.assignedOwnerLabel}`
+                            : ""}
                         </p>
+                        {n.purposeNote ? (
+                          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                            {n.purposeNote}
+                          </p>
+                        ) : null}
+                        {Array.isArray(n.tags) && n.tags.length > 0 ? (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {n.tags.slice(0, 3).map((tg: string) => (
+                              <NumberTagBadge key={tg} tag={tg} size="xs" />
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
                       <div className="text-right font-mono">
                         <p className="font-semibold">
@@ -673,10 +712,30 @@ function SmsAnalyticsContent() {
                           → {formatPhoneDisplay(m.to)}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td className="max-w-[240px] px-4 py-3.5">
                         <div className="font-semibold">{m.product}</div>
+                        {m.assignedOwnerLabel ? (
+                          <div className="truncate text-xs font-medium text-foreground/80">
+                            {m.assignedOwnerLabel}
+                          </div>
+                        ) : null}
+                        {m.ownNumberNote ? (
+                          <div
+                            title={m.ownNumberNote}
+                            className="truncate text-xs text-muted-foreground"
+                          >
+                            {m.ownNumberNote}
+                          </div>
+                        ) : null}
+                        {m.ownNumberTags && m.ownNumberTags.length > 0 ? (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {m.ownNumberTags.slice(0, 3).map((tg) => (
+                              <NumberTagBadge key={tg} tag={tg} size="xs" />
+                            ))}
+                          </div>
+                        ) : null}
                         {m.campaignId ? (
-                          <div className="font-mono text-xs font-medium text-muted-foreground">
+                          <div className="mt-0.5 font-mono text-[11px] font-medium text-muted-foreground">
                             {m.campaignId}
                           </div>
                         ) : null}

@@ -58,6 +58,23 @@ export interface NumberCostBreakdown {
   totalMrc: number;
 }
 
+export interface ProductProjectSummary {
+  product: string;
+  total: number;
+  used: number;
+  available: number;
+  idle_30d: number;
+  protectedCount: number;
+  monthlyMrc: number;
+  cost30d: number;
+  outbound30d: number;
+  inbound30d: number;
+  calls30d: number;
+  taggedCount: number;
+  notedCount: number;
+  topTags: string[];
+}
+
 export interface TelnyxNumberRow {
   phoneDigits: string;
   phoneNumber: string;
@@ -164,6 +181,9 @@ export interface TelnyxMessageRow {
   campaignId: string | null;
   messagingProfileId: string | null;
   profileName: string | null;
+  ownNumberTags?: string[];
+  ownNumberNote?: string | null;
+  assignedOwnerLabel?: string | null;
   text: string | null;
   textStatus: "available" | "expired_10d" | "redacted" | "not_loaded";
   deliveryStatus: string;
@@ -190,6 +210,9 @@ export interface TelnyxCallRow {
   ownPhoneDigits: string | null;
   counterpartyPhone: string | null;
   product: string;
+  ownNumberTags?: string[];
+  ownNumberNote?: string | null;
+  assignedOwnerLabel?: string | null;
   durationSec: number;
   billedSec: number;
   status: string;
@@ -305,6 +328,9 @@ export interface BillingNumberChargeRow {
   doNotRelease: boolean;
   campaignId: string | null;
   profileName: string | null;
+  tags?: string[];
+  purposeNote?: string | null;
+  assignedOwnerLabel?: string | null;
   voiceForwardingEnabled: boolean;
   cnamListingEnabled: boolean;
   baseDidMrc: number;

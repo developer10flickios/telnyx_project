@@ -5,6 +5,7 @@ export interface IPortalSettings {
   _id: mongoose.Types.ObjectId;
   key: string;
   productRules: ProductClassificationRule[];
+  customProducts: string[];
   lastFullSyncAt: Date | null;
   lastNumbersSyncAt: Date | null;
   lastCampaignsSyncAt: Date | null;
@@ -88,6 +89,7 @@ const PortalSettingsSchema = new Schema<IPortalSettings>(
   {
     key: { type: String, required: true, unique: true, default: "global" },
     productRules: { type: Schema.Types.Mixed, default: DEFAULT_PRODUCT_RULES },
+    customProducts: { type: [String], default: [] },
     lastFullSyncAt: { type: Date, default: null },
     lastNumbersSyncAt: { type: Date, default: null },
     lastCampaignsSyncAt: { type: Date, default: null },

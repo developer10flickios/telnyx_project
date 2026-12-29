@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Save } from "lucide-react";
+import { Check, Plus, RefreshCw, Save } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -10,6 +10,12 @@ import {
   ProtectedBadge,
   UsageStatusBadge,
 } from "@/components/telnyx/status-pills";
+import {
+  getMergedDisplayTags,
+  normalizeTagValue,
+  NumberTagBadge,
+  PRESET_NUMBER_TAGS,
+} from "@/components/telnyx/tag-pills";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form-controls";
 import { Sheet } from "@/components/ui/overlays";
@@ -55,9 +61,10 @@ function NumberGovernanceForm({
     row?.productOverride ?? ""
   );
   const [purposeNote, setPurposeNote] = useState(row?.purposeNote ?? "");
-  const [tagsText, setTagsText] = useState(
-    (row?.customTags ?? []).join(", ")
+  const [tags, setTags] = useState<string[]>(() =>
+    getMergedDisplayTags(row?.telnyxTags, row?.customTags)
   );
+  const [tagDraft, setTagDraft] = useState("");
   const [profileId, setProfileId] = useState(row?.messagingProfileId ?? "");
   const [campaignId, setCampaignId] = useState(row?.campaignId ?? "");
   const [voiceEnabled, setVoiceEnabled] = useState(
@@ -73,12 +80,51 @@ function NumberGovernanceForm({
     row?.cnamListingDetails ?? ""
   );
 
+  const toggleTag = (raw: string) => {
+    const norm = normalizeTagValue(raw);
+    if (!norm) return;
+    setTags((prev) => {
+      const exists = prev.some((t) => t.toLowerCase() === norm.toLowerCase());
+      return exists
+        ? prev.filter((t) => t.toLowerCase() !== norm.toLowerCase())
+        : [...prev, norm].slice(0, 15);
+    });
+  };
+
+  const addDraftTag = () => {
+    const parts = tagDraft
+      .split(",")
+      .map((t) => normalizeTagValue(t))
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    setTags((prev) => {
+      const next = [...prev];
+      const seen = new Set(next.map((t) => t.toLowerCase()));
+      for (const p of parts) {
+        if (!seen.has(p.toLowerCase())) {
+          seen.add(p.toLowerCase());
+          next.push(p);
+        }
+      }
+      return next.slice(0, 15);
+    });
+    setTagDraft("");
+  };
+
   const saveMut = useMutation({
     mutationFn: async () => {
-      const customTags = tagsText
+      const pending = tagDraft
         .split(",")
-        .map((t) => t.trim())
+        .map((t) => normalizeTagValue(t))
         .filter(Boolean);
+      const customTags = [...tags];
+      const seen = new Set(customTags.map((t) => t.toLowerCase()));
+      for (const p of pending) {
+        if (!seen.has(p.toLowerCase())) {
+          seen.add(p.toLowerCase());
+          customTags.push(p);
+        }
+      }
       const res = await fetch(
         `/api/telnyx/numbers/${encodeURIComponent(phoneNumber)}`,
         {
@@ -240,13 +286,71 @@ function NumberGovernanceForm({
           />
         </div>
 
-        <div>
-          <Label>Custom Tags (comma-separated)</Label>
-          <Input
-            value={tagsText}
-            onChange={(e) => setTagsText(e.target.value)}
-            placeholder="vip, chat-prod, support"
-          />
+        <div className="sm:col-span-3 space-y-2 rounded-lg border border-border/80 bg-card/70 p-3">
+          <Label className="mb-0">Tags (Presets &amp; Custom)</Label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {tags.length === 0 ? (
+              <span className="text-xs text-muted-foreground">
+                No tags yet — pick a preset or type below.
+              </span>
+            ) : (
+              tags.map((tg) => (
+                <NumberTagBadge
+                  key={tg}
+                  tag={tg}
+                  size="sm"
+                  onRemove={() => toggleTag(tg)}
+                />
+              ))
+            )}
+          </div>
+          <div className="flex gap-2">
+            <Input
+              value={tagDraft}
+              onChange={(e) => setTagDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addDraftTag();
+                }
+              }}
+              placeholder="Add custom tag & press Enter…"
+              className="h-9 text-xs"
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!tagDraft.trim()}
+              onClick={addDraftTag}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {PRESET_NUMBER_TAGS.map((p) => {
+              const active = tags.some(
+                (t) => t.toLowerCase() === p.tag.toLowerCase()
+              );
+              return (
+                <button
+                  key={p.tag}
+                  type="button"
+                  title={p.description}
+                  onClick={() => toggleTag(p.tag)}
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11.5px] font-semibold transition cursor-pointer ${
+                    active
+                      ? "border-primary bg-primary/12 text-primary"
+                      : "border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
+                  }`}
+                >
+                  {active ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3 opacity-70" />}
+                  {p.tag}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div>
@@ -349,7 +453,7 @@ export function NumberDetailSheet({
   }, [messages, smsDir]);
 
   const formKey = row
-    ? `${row.phoneDigits}:${row.usageStatusOverride ?? "auto"}:${row.doNotRelease}:${row.messagingProfileId ?? ""}:${row.campaignId ?? ""}:${row.voiceForwardsTo ?? ""}:${row.cnamListingEnabled}:${row.cnamListingDetails ?? ""}:${row.assignedOwnerLabel ?? ""}:${row.purposeNote ?? ""}`
+    ? `${row.phoneDigits}:${row.usageStatusOverride ?? "auto"}:${row.doNotRelease}:${row.messagingProfileId ?? ""}:${row.campaignId ?? ""}:${row.voiceForwardsTo ?? ""}:${row.cnamListingEnabled}:${row.cnamListingDetails ?? ""}:${row.assignedOwnerLabel ?? ""}:${row.purposeNote ?? ""}:${row.customTags.join(",")}:${row.telnyxTags.join(",")}`
     : phoneNumber ?? "empty";
 
   return (
@@ -405,6 +509,22 @@ export function NumberDetailSheet({
                 30d Usage: {row.outboundCount30d} out · {row.inboundCount30d} in ·{" "}
                 {row.callCount30d} calls ({formatUsd(row.cost30d, 3)})
               </Badge>
+              {getMergedDisplayTags(row.telnyxTags, row.customTags).map((tg) => (
+                <NumberTagBadge key={tg} tag={tg} size="sm" />
+              ))}
+            </div>
+          ) : null}
+
+          {row && (row.purposeNote || row.assignedOwnerLabel) ? (
+            <div className="rounded-xl border border-primary/25 bg-primary/[0.04] px-3.5 py-2.5 text-xs">
+              {row.assignedOwnerLabel ? (
+                <span className="mr-2 font-bold text-foreground">
+                  [{row.assignedOwnerLabel}]
+                </span>
+              ) : null}
+              <span className="text-foreground/90">
+                {row.purposeNote || "Assigned owner recorded."}
+              </span>
             </div>
           ) : null}
 

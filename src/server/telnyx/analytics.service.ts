@@ -1,5 +1,6 @@
 import "server-only";
 import { connectToDatabase } from "@/lib/db/mongoose";
+import { getMergedDisplayTags } from "@/lib/number-tags";
 import { canonicalPhoneDigits, toE164 } from "@/lib/utils";
 import {
   DEFAULT_PRODUCT_RULES,
@@ -114,6 +115,9 @@ async function buildNumberLookupMap() {
       campaignId: string | null;
       profileName: string | null;
       messagingProfileId: string | null;
+      tags: string[];
+      purposeNote: string | null;
+      assignedOwnerLabel: string | null;
     }
   >();
 
@@ -135,6 +139,9 @@ async function buildNumberLookupMap() {
       campaignId: n.campaignId ?? null,
       profileName: n.profileName ?? null,
       messagingProfileId: n.messagingProfileId ?? null,
+      tags: getMergedDisplayTags(n.telnyxTags, n.customTags),
+      purposeNote: n.purposeNote ?? null,
+      assignedOwnerLabel: n.assignedOwnerLabel ?? null,
     });
   }
 
@@ -822,6 +829,9 @@ export async function queryMessagesAndAnalytics(params: {
       campaignId: meta?.campaignId ?? prof?.tcrCampaignId ?? null,
       messagingProfileId: m.messagingProfileId,
       profileName: meta?.profileName ?? prof?.name ?? null,
+      ownNumberTags: meta?.tags ?? [],
+      ownNumberNote: meta?.purposeNote ?? null,
+      assignedOwnerLabel: meta?.assignedOwnerLabel ?? null,
       text: m.text,
       textStatus: m.textStatus,
       deliveryStatus: m.deliveryStatus,
@@ -890,6 +900,9 @@ export async function queryMessagesAndAnalytics(params: {
         phoneDigits: digits,
         phoneNumber: meta?.phoneNumber ?? `+${digits}`,
         product: meta?.product ?? "Unassigned",
+        tags: meta?.tags ?? [],
+        purposeNote: meta?.purposeNote ?? null,
+        assignedOwnerLabel: meta?.assignedOwnerLabel ?? null,
         outbound: n.outbound || 0,
         inbound: n.inbound || 0,
         failed: n.failed || 0,
@@ -1263,6 +1276,9 @@ export async function queryVoiceCallsAndForwarding(params: {
       ownPhoneDigits: c.ownPhoneDigits,
       counterpartyPhone: c.counterpartyPhone,
       product: meta?.product ?? "Unassigned",
+      ownNumberTags: meta?.tags ?? [],
+      ownNumberNote: meta?.purposeNote ?? null,
+      assignedOwnerLabel: meta?.assignedOwnerLabel ?? null,
       durationSec: c.durationSec,
       billedSec: c.billedSec,
       status: c.status,
@@ -1279,6 +1295,8 @@ export async function queryVoiceCallsAndForwarding(params: {
     phoneNumber: r.phoneNumber,
     product: r.product,
     assignedOwnerLabel: r.assignedOwnerLabel,
+    purposeNote: r.purposeNote,
+    tags: getMergedDisplayTags(r.telnyxTags, r.customTags),
     voiceForwardingEnabled: r.voiceForwardingEnabled,
     voiceForwardsTo: r.voiceForwardsTo,
     voiceForwardingType: r.voiceForwardingType,

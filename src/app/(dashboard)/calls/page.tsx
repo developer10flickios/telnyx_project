@@ -8,13 +8,19 @@ import {
   Download,
   PhoneCall,
   PhoneForwarded,
+  Tag,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useInspector } from "@/components/telnyx/inspector-context";
+import { QuickMarkDialog } from "@/components/telnyx/quick-mark-dialog";
 import {
   DirectionBadge,
   KpiStatCard,
 } from "@/components/telnyx/status-pills";
+import {
+  NumberTagBadge,
+  ProductSwitchBar,
+} from "@/components/telnyx/tag-pills";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form-controls";
 import {
@@ -56,6 +62,9 @@ export default function VoiceCallsPage() {
   const [recordType, setRecordType] = useState("all");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
+  const [markTargets, setMarkTargets] = useState<TelnyxNumberRow[] | null>(
+    null
+  );
 
   const numbersQ = useQuery<{ summary: any; rows: TelnyxNumberRow[] }>({
     queryKey: ["telnyx", "numbers"],
@@ -100,7 +109,42 @@ export default function VoiceCallsPage() {
   });
 
   const d = callsQ.data;
-  const products = Object.keys(numbersQ.data?.summary?.byProduct ?? {}).sort();
+  const byProduct: Record<string, number> =
+    numbersQ.data?.summary?.byProduct ?? {};
+  const products = Object.keys(byProduct).sort();
+  const productSwitchItems = Object.entries(byProduct)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name, count]) => ({ name, count }));
+
+  const numberByDigits = useMemo(() => {
+    const map = new Map<string, TelnyxNumberRow>();
+    for (const r of numbersQ.data?.rows ?? []) {
+      map.set(r.phoneDigits, r);
+    }
+    return map;
+  }, [numbersQ.data?.rows]);
+
+  const filteredForwardingDirectory = useMemo(() => {
+    const list = d?.forwardingDirectory ?? [];
+    const needle = q.trim().toLowerCase();
+    return list.filter((f: any) => {
+      if (product !== "all" && f.product !== product) return false;
+      if (phone && f.phoneNumber !== phone) return false;
+      if (!needle) return true;
+      const hay = [
+        f.phoneNumber,
+        f.product,
+        f.assignedOwnerLabel,
+        f.purposeNote,
+        f.voiceForwardsTo,
+        ...(f.tags ?? []),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(needle);
+    });
+  }, [d?.forwardingDirectory, product, phone, q]);
 
   return (
     <div className="space-y-6">
@@ -154,6 +198,21 @@ export default function VoiceCallsPage() {
           </Button>
         ) : null}
       </div>
+
+      {/* Project / Product Switch Bar */}
+      {productSwitchItems.length > 0 ? (
+        <ProductSwitchBar
+          value={product}
+          onChange={(next) => {
+            setProduct(next);
+            setPage(1);
+          }}
+          products={productSwitchItems}
+          totalCount={numbersQ.data?.summary?.total}
+          allLabel="All Projects"
+          label="Project"
+        />
+      ) : null}
 
       {/* Filters */}
       <Card className="p-4 space-y-3">
@@ -423,7 +482,29 @@ export default function VoiceCallsPage() {
                           <td className="px-4 py-3 font-mono">
                             {formatPhoneDisplay(c.to)}
                           </td>
-                          <td className="px-4 py-3">{c.product}</td>
+                          <td className="max-w-[240px] px-4 py-3">
+                            <div className="font-semibold">{c.product}</div>
+                            {c.assignedOwnerLabel ? (
+                              <div className="truncate text-xs font-medium text-foreground/80">
+                                {c.assignedOwnerLabel}
+                              </div>
+                            ) : null}
+                            {c.ownNumberNote ? (
+                              <div
+                                title={c.ownNumberNote}
+                                className="truncate text-xs text-muted-foreground"
+                              >
+                                {c.ownNumberNote}
+                              </div>
+                            ) : null}
+                            {c.ownNumberTags && c.ownNumberTags.length > 0 ? (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {c.ownNumberTags.slice(0, 3).map((tg) => (
+                                  <NumberTagBadge key={tg} tag={tg} size="xs" />
+                                ))}
+                              </div>
+                            ) : null}
+                          </td>
                           <td className="px-4 py-3 font-mono">
                             {formatDurationSec(c.durationSec)}
                           </td>
@@ -470,48 +551,85 @@ export default function VoiceCallsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {(d.forwardingDirectory ?? []).map((f: any) => (
-                      <tr
-                        key={f.phoneDigits}
-                        onClick={() => inspectNumber(f.phoneNumber)}
-                        className="cursor-pointer hover:bg-accent/45"
-                      >
-                        <td className="px-4 py-3 font-mono font-semibold">
-                          {formatPhoneDisplay(f.phoneNumber)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-medium">{f.product}</div>
-                          {f.assignedOwnerLabel ? (
-                            <div className="text-[11px] text-muted-foreground">
-                              {f.assignedOwnerLabel}
+                    {filteredForwardingDirectory.map((f: any) => {
+                      const numRow = numberByDigits.get(f.phoneDigits);
+                      return (
+                        <tr
+                          key={f.phoneDigits}
+                          onClick={() => inspectNumber(f.phoneNumber)}
+                          className="cursor-pointer hover:bg-accent/45"
+                        >
+                          <td className="px-4 py-3 font-mono font-semibold">
+                            {formatPhoneDisplay(f.phoneNumber)}
+                          </td>
+                          <td className="max-w-[280px] px-4 py-3">
+                            <div className="font-semibold">{f.product}</div>
+                            {f.assignedOwnerLabel ? (
+                              <div className="text-xs font-medium text-foreground/80">
+                                {f.assignedOwnerLabel}
+                              </div>
+                            ) : null}
+                            {f.purposeNote ? (
+                              <div
+                                title={f.purposeNote}
+                                className="truncate text-xs text-muted-foreground"
+                              >
+                                {f.purposeNote}
+                              </div>
+                            ) : null}
+                            {Array.isArray(f.tags) && f.tags.length > 0 ? (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {f.tags.map((tg: string) => (
+                                  <NumberTagBadge key={tg} tag={tg} size="xs" />
+                                ))}
+                              </div>
+                            ) : null}
+                          </td>
+                          <td className="px-4 py-3">
+                            {f.voiceForwardingEnabled && f.voiceForwardsTo ? (
+                              <Badge variant="success">
+                                Enabled ({f.voiceForwardingType || "always"})
+                              </Badge>
+                            ) : (
+                              <Badge variant="secondary">Disabled</Badge>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 font-mono">
+                            {f.voiceForwardsTo
+                              ? formatPhoneDisplay(f.voiceForwardsTo)
+                              : "—"}
+                          </td>
+                          <td className="px-4 py-3">
+                            {f.callCount30d} calls ·{" "}
+                            {formatRelativeAge(f.lastVoiceAt)}
+                          </td>
+                          <td
+                            className="px-4 py-3 text-right"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="inline-flex items-center gap-1.5">
+                              {numRow ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setMarkTargets([numRow])}
+                                >
+                                  <Tag className="h-3.5 w-3.5" />
+                                  Mark
+                                </Button>
+                              ) : null}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => inspectNumber(f.phoneNumber)}
+                              >
+                                Configure
+                              </Button>
                             </div>
-                          ) : null}
-                        </td>
-                        <td className="px-4 py-3">
-                          {f.voiceForwardingEnabled && f.voiceForwardsTo ? (
-                            <Badge variant="success">
-                              Enabled ({f.voiceForwardingType || "always"})
-                            </Badge>
-                          ) : (
-                            <Badge variant="secondary">Disabled</Badge>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 font-mono">
-                          {f.voiceForwardsTo
-                            ? formatPhoneDisplay(f.voiceForwardsTo)
-                            : "—"}
-                        </td>
-                        <td className="px-4 py-3">
-                          {f.callCount30d} calls ·{" "}
-                          {formatRelativeAge(f.lastVoiceAt)}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Button size="sm" variant="outline">
-                            Configure
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -519,6 +637,15 @@ export default function VoiceCallsPage() {
           )}
         </>
       ) : null}
+
+      <QuickMarkDialog
+        targets={markTargets}
+        onClose={() => setMarkTargets(null)}
+        knownProducts={numbersQ.data?.summary?.knownProducts ?? []}
+        existingWorkspaceTags={Object.keys(
+          numbersQ.data?.summary?.byTag ?? {}
+        )}
+      />
     </div>
   );
 }

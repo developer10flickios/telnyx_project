@@ -8,13 +8,20 @@ import {
   Link2,
   Plus,
   ShieldCheck,
+  Tag,
   Unlink,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useInspector } from "@/components/telnyx/inspector-context";
+import { QuickMarkDialog } from "@/components/telnyx/quick-mark-dialog";
 import { KpiStatCard } from "@/components/telnyx/status-pills";
+import {
+  getMergedDisplayTags,
+  NumberTagBadge,
+  ProductSwitchBar,
+} from "@/components/telnyx/tag-pills";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/form-controls";
 import { Dialog, Sheet } from "@/components/ui/overlays";
@@ -34,9 +41,13 @@ function CampaignsContent() {
 
   const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [productFilter, setProductFilter] = useState("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [drawerCamp, setDrawerCamp] = useState<TelnyxCampaignRow | null>(null);
   const [assignPhone, setAssignPhone] = useState("");
+  const [markTargets, setMarkTargets] = useState<TelnyxNumberRow[] | null>(
+    null
+  );
 
   // Register modal state
   const [regOpen, setRegOpen] = useState(false);
@@ -60,7 +71,7 @@ function CampaignsContent() {
     },
   });
 
-  const numbersQ = useQuery<{ rows: TelnyxNumberRow[] }>({
+  const numbersQ = useQuery<{ summary?: any; rows: TelnyxNumberRow[] }>({
     queryKey: ["telnyx", "numbers"],
     queryFn: async () => {
       const res = await fetch("/api/telnyx/numbers");
@@ -139,6 +150,26 @@ function CampaignsContent() {
   );
   const s = campQ.data?.summary;
 
+  const numberByE164 = useMemo(() => {
+    const map = new Map<string, TelnyxNumberRow>();
+    for (const n of numbersQ.data?.rows ?? []) {
+      map.set(n.phoneNumber, n);
+    }
+    return map;
+  }, [numbersQ.data?.rows]);
+
+  const campaignProductItems = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of campaigns) {
+      for (const prod of Object.keys(c.productBreakdown ?? {})) {
+        counts.set(prod, (counts.get(prod) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([name, count]) => ({ name, count }));
+  }, [campaigns]);
+
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return campaigns.filter((c) => {
@@ -152,8 +183,29 @@ function CampaignsContent() {
       ) {
         return false;
       }
+      if (
+        productFilter !== "all" &&
+        !(c.productBreakdown && c.productBreakdown[productFilter] > 0)
+      ) {
+        return false;
+      }
 
       if (!needle) return true;
+      const assignedMeta = (c.assignedNumbers ?? [])
+        .map((num) => {
+          const row = numberByE164.get(num);
+          if (!row) return "";
+          return [
+            row.product,
+            row.assignedOwnerLabel,
+            row.purposeNote,
+            ...getMergedDisplayTags(row.telnyxTags, row.customTags),
+          ]
+            .filter(Boolean)
+            .join(" ");
+        })
+        .join(" ");
+
       const hay = [
         c.campaignId,
         c.tcrCampaignId,
@@ -164,13 +216,14 @@ function CampaignsContent() {
         c.businessDetails?.companyName,
         c.businessDetails?.ein,
         ...(c.assignedNumbers ?? []),
+        assignedMeta,
       ]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
       return hay.includes(needle);
     });
-  }, [campaigns, search, statusFilter]);
+  }, [campaigns, search, statusFilter, productFilter, numberByE164]);
 
   const activeDrawerCampaign = useMemo(() => {
     if (!drawerCamp) return null;
@@ -288,6 +341,18 @@ function CampaignsContent() {
             tone="success"
           />
         </div>
+      ) : null}
+
+      {/* Project / Product Switch Bar */}
+      {campaignProductItems.length > 0 ? (
+        <ProductSwitchBar
+          value={productFilter}
+          onChange={setProductFilter}
+          products={campaignProductItems}
+          totalCount={campaigns.length}
+          allLabel="All Campaigns"
+          label="Project"
+        />
       ) : null}
 
       {/* Filter Row */}
@@ -609,45 +674,84 @@ function CampaignsContent() {
                 </p>
               ) : (
                 <div className="divide-y divide-border rounded-xl border border-border">
-                  {activeDrawerCampaign.assignedNumbers.map((num) => (
-                    <div
-                      key={num}
-                      className="flex items-center justify-between px-3.5 py-2.5"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => inspectNumber(num)}
-                        className="font-mono font-semibold text-primary hover:underline cursor-pointer"
+                  {activeDrawerCampaign.assignedNumbers.map((num) => {
+                    const numRow = numberByE164.get(num);
+                    const numTags = numRow
+                      ? getMergedDisplayTags(
+                          numRow.telnyxTags,
+                          numRow.customTags
+                        )
+                      : [];
+                    return (
+                      <div
+                        key={num}
+                        className="flex flex-wrap items-start justify-between gap-2 px-3.5 py-2.5"
                       >
-                        {formatPhoneDisplay(num)}
-                      </button>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => inspectNumber(num)}
-                        >
-                          Inspect
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-rose-600"
-                          disabled={linkMut.isPending}
-                          onClick={() =>
-                            linkMut.mutate({
-                              cid: activeDrawerCampaign.campaignId,
-                              phoneNumber: num,
-                              action: "unassign",
-                            })
-                          }
-                        >
-                          <Unlink className="h-3.5 w-3.5" />
-                          Unassign
-                        </Button>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => inspectNumber(num)}
+                              className="font-mono font-semibold text-primary hover:underline cursor-pointer"
+                            >
+                              {formatPhoneDisplay(num)}
+                            </button>
+                            {numRow ? (
+                              <Badge variant="outline">{numRow.product}</Badge>
+                            ) : null}
+                            {numTags.map((tg) => (
+                              <NumberTagBadge key={tg} tag={tg} size="xs" />
+                            ))}
+                          </div>
+                          {numRow &&
+                          (numRow.assignedOwnerLabel || numRow.purposeNote) ? (
+                            <p className="mt-1 truncate text-[11.5px] text-muted-foreground">
+                              {numRow.assignedOwnerLabel
+                                ? `${numRow.assignedOwnerLabel} — `
+                                : ""}
+                              {numRow.purposeNote}
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          {numRow ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setMarkTargets([numRow])}
+                            >
+                              <Tag className="h-3.5 w-3.5" />
+                              Mark
+                            </Button>
+                          ) : null}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => inspectNumber(num)}
+                          >
+                            Inspect
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-rose-600"
+                            disabled={linkMut.isPending}
+                            onClick={() =>
+                              linkMut.mutate({
+                                cid: activeDrawerCampaign.campaignId,
+                                phoneNumber: num,
+                                action: "unassign",
+                              })
+                            }
+                          >
+                            <Unlink className="h-3.5 w-3.5" />
+                            Unassign
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -731,6 +835,15 @@ function CampaignsContent() {
           </div>
         </div>
       </Dialog>
+
+      <QuickMarkDialog
+        targets={markTargets}
+        onClose={() => setMarkTargets(null)}
+        knownProducts={numbersQ.data?.summary?.knownProducts ?? []}
+        existingWorkspaceTags={Object.keys(
+          numbersQ.data?.summary?.byTag ?? {}
+        )}
+      />
     </div>
   );
 }

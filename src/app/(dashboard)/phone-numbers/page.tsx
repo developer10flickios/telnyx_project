@@ -2,10 +2,15 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ChevronDown,
+  ChevronUp,
   Download,
+  FolderKanban,
   PhoneForwarded,
   Plus,
+  RotateCcw,
   Sparkles,
+  Tag,
   Trash2,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -13,15 +18,22 @@ import { Suspense, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { BuyNumberDialog } from "@/components/telnyx/buy-number-dialog";
 import { useInspector } from "@/components/telnyx/inspector-context";
+import { QuickMarkDialog } from "@/components/telnyx/quick-mark-dialog";
 import { ReleaseNumberDialog } from "@/components/telnyx/release-number-dialog";
 import {
   ProtectedBadge,
   UsageStatusBadge,
 } from "@/components/telnyx/status-pills";
+import {
+  getMergedDisplayTags,
+  NumberTagBadge,
+  ProductSwitchBar,
+} from "@/components/telnyx/tag-pills";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form-controls";
 import { Badge, Card, Skeleton } from "@/components/ui/surface";
 import {
+  cn,
   downloadCsv,
   formatDateTime,
   formatPhoneDisplay,
@@ -30,6 +42,7 @@ import {
   matchesPhoneSearch,
 } from "@/lib/utils";
 import type {
+  ProductProjectSummary,
   ReleasedNumberRow,
   TelnyxCampaignRow,
   TelnyxNumberRow,
@@ -51,6 +64,10 @@ function PhoneNumbersContent() {
   const [productFilter, setProductFilter] = useState(
     () => searchParams.get("product") ?? "all"
   );
+  const [tagFilter, setTagFilter] = useState(
+    () => searchParams.get("tag") ?? "all"
+  );
+  const [noteFilter, setNoteFilter] = useState("all");
   const [campaignFilter, setCampaignFilter] = useState(
     () => searchParams.get("campaign") ?? "all"
   );
@@ -60,9 +77,13 @@ function PhoneNumbersContent() {
   const [activityFilter, setActivityFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [sortBy, setSortBy] = useState("last_used_desc");
+  const [showProjectsOverview, setShowProjectsOverview] = useState(true);
 
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [buyOpen, setBuyOpen] = useState(false);
+  const [markTargets, setMarkTargets] = useState<TelnyxNumberRow[] | null>(
+    null
+  );
   const [releaseTargets, setReleaseTargets] = useState<
     TelnyxNumberRow[] | null
   >(null);
@@ -72,7 +93,25 @@ function PhoneNumbersContent() {
   } | null>(null);
 
   const numbersQ = useQuery<{
-    summary: any;
+    summary: {
+      total: number;
+      used: number;
+      available: number;
+      idle_30d: number;
+      protected: number;
+      voiceForwarding: number;
+      cnamEnabled: number;
+      releasedCount: number;
+      estimatedMonthlyCost: number;
+      byProduct: Record<string, number>;
+      byCampaign: Record<string, number>;
+      byTag?: Record<string, number>;
+      untaggedCount?: number;
+      notedCount?: number;
+      unnotedCount?: number;
+      knownProducts?: string[];
+      productSummaries?: ProductProjectSummary[];
+    };
     rows: TelnyxNumberRow[];
     releasedRows: ReleasedNumberRow[];
   }>({
@@ -105,7 +144,10 @@ function PhoneNumbersContent() {
     () => numbersQ.data?.rows ?? [],
     [numbersQ.data?.rows]
   );
-  const releasedRows = numbersQ.data?.releasedRows ?? [];
+  const releasedRows = useMemo(
+    () => numbersQ.data?.releasedRows ?? [],
+    [numbersQ.data?.releasedRows]
+  );
   const summary = numbersQ.data?.summary;
 
   const hydrateAllLive = useCallback(async () => {
@@ -134,10 +176,35 @@ function PhoneNumbersContent() {
     toast.success("Hydrated live per-number SMS & Voice timestamps!");
   }, [allRows, queryClient]);
 
-  const productOptions = useMemo(() => {
+  const productSummaries = useMemo<ProductProjectSummary[]>(
+    () => summary?.productSummaries ?? [],
+    [summary?.productSummaries]
+  );
+
+  const productSwitchItems = useMemo(() => {
+    if (productSummaries.length > 0) {
+      return productSummaries.map((p) => ({ name: p.product, count: p.total }));
+    }
     const set = new Set(allRows.map((r) => r.product));
-    return [...set].sort();
-  }, [allRows]);
+    return [...set]
+      .sort()
+      .map((name) => ({ name, count: summary?.byProduct?.[name] ?? 0 }));
+  }, [productSummaries, allRows, summary?.byProduct]);
+
+  const knownProducts = useMemo(() => {
+    const set = new Set<string>([
+      ...(summary?.knownProducts ?? []),
+      ...allRows.map((r) => r.product),
+    ]);
+    return [...set].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  }, [summary?.knownProducts, allRows]);
+
+  const tagOptions = useMemo(() => {
+    const byTag = summary?.byTag ?? {};
+    return Object.entries(byTag).sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+    );
+  }, [summary?.byTag]);
 
   const campaignOptions = useMemo(() => {
     const set = new Set(
@@ -145,6 +212,31 @@ function PhoneNumbersContent() {
     );
     return [...set].sort();
   }, [allRows]);
+
+  const hasActiveFilters =
+    productFilter !== "all" ||
+    tagFilter !== "all" ||
+    noteFilter !== "all" ||
+    campaignFilter !== "all" ||
+    profileFilter !== "all" ||
+    lockFilter !== "all" ||
+    forwardingFilter !== "all" ||
+    activityFilter !== "all" ||
+    typeFilter !== "all" ||
+    Boolean(search.trim());
+
+  const resetAllFilters = () => {
+    setSearch("");
+    setProductFilter("all");
+    setTagFilter("all");
+    setNoteFilter("all");
+    setCampaignFilter("all");
+    setProfileFilter("all");
+    setLockFilter("all");
+    setForwardingFilter("all");
+    setActivityFilter("all");
+    setTypeFilter("all");
+  };
 
   const filteredRows = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -154,6 +246,27 @@ function PhoneNumbersContent() {
       if (view === "idle_30d" && r.usageStatus !== "idle_30d") return false;
 
       if (productFilter !== "all" && r.product !== productFilter) return false;
+
+      const rowTags = getMergedDisplayTags(r.telnyxTags, r.customTags);
+      const hasNote = Boolean(
+        r.purposeNote?.trim() || r.assignedOwnerLabel?.trim()
+      );
+
+      if (tagFilter === "__untagged__" && rowTags.length > 0) return false;
+      if (
+        tagFilter !== "all" &&
+        tagFilter !== "__untagged__" &&
+        !rowTags.some((t) => t.toLowerCase() === tagFilter.toLowerCase())
+      ) {
+        return false;
+      }
+
+      if (noteFilter === "has_note" && !hasNote) return false;
+      if (noteFilter === "missing_note" && hasNote) return false;
+      if (noteFilter === "unmarked" && (hasNote || rowTags.length > 0)) {
+        return false;
+      }
+
       if (campaignFilter === "none" && r.campaignId) return false;
       if (
         campaignFilter !== "all" &&
@@ -187,10 +300,7 @@ function PhoneNumbersContent() {
         return false;
       }
 
-      if (
-        activityFilter !== "all" &&
-        r.activityBucket !== activityFilter
-      ) {
+      if (activityFilter !== "all" && r.activityBucket !== activityFilter) {
         return false;
       }
       if (typeFilter !== "all" && r.phoneNumberType !== typeFilter) {
@@ -214,8 +324,7 @@ function PhoneNumbersContent() {
         r.messagingProfileId,
         r.webhookUrl,
         r.customerReference,
-        ...(r.telnyxTags ?? []),
-        ...(r.customTags ?? []),
+        ...rowTags,
         r.lastInbound?.text,
         r.lastOutbound?.text,
       ]
@@ -270,6 +379,8 @@ function PhoneNumbersContent() {
     view,
     search,
     productFilter,
+    tagFilter,
+    noteFilter,
     campaignFilter,
     profileFilter,
     lockFilter,
@@ -279,14 +390,57 @@ function PhoneNumbersContent() {
     sortBy,
   ]);
 
-  const unlockedVisible = useMemo(
-    () => filteredRows.filter((r) => !r.doNotRelease),
-    [filteredRows]
+  const filteredReleasedRows = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return releasedRows.filter((r) => {
+      const snapProd = r.snapshot?.product || "Unassigned";
+      if (productFilter !== "all" && snapProd !== productFilter) return false;
+
+      const snapTags = getMergedDisplayTags(r.snapshot?.tags, []);
+      if (tagFilter === "__untagged__" && snapTags.length > 0) return false;
+      if (
+        tagFilter !== "all" &&
+        tagFilter !== "__untagged__" &&
+        !snapTags.some((t) => t.toLowerCase() === tagFilter.toLowerCase())
+      ) {
+        return false;
+      }
+
+      if (!needle) return true;
+      if (matchesPhoneSearch(r.phoneNumber, needle)) return true;
+      const hay = [
+        r.phoneNumber,
+        r.releasedByEmail,
+        r.releaseReason,
+        r.snapshot?.product,
+        r.snapshot?.assignedOwnerLabel,
+        r.snapshot?.purposeNote,
+        r.snapshot?.campaignId,
+        ...snapTags,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(needle);
+    });
+  }, [releasedRows, productFilter, tagFilter, search]);
+
+  const allSelectedRows = useMemo(
+    () => allRows.filter((r) => selected.has(r.phoneNumber)),
+    [allRows, selected]
   );
 
-  const selectedRows = useMemo(
-    () => allRows.filter((r) => selected.has(r.phoneNumber) && !r.doNotRelease),
-    [allRows, selected]
+  const unlockedSelectedRows = useMemo(
+    () => allSelectedRows.filter((r) => !r.doNotRelease),
+    [allSelectedRows]
+  );
+
+  const activeNamedProjectsCount = useMemo(
+    () =>
+      productSummaries.filter(
+        (p) => p.product !== "Unassigned" && p.total > 0
+      ).length,
+    [productSummaries]
   );
 
   const handleExport = () => {
@@ -296,9 +450,10 @@ function PhoneNumbersContent() {
         "Phone Number",
         "Usage Status",
         "Protected",
-        "Product",
-        "Owner / Team",
-        "Purpose Note",
+        "Project / Product",
+        "Tags",
+        "Owner / Sub-Project",
+        "Usage Note",
         "10DLC Campaign ID",
         "Messaging Profile",
         "Webhook URL",
@@ -321,6 +476,7 @@ function PhoneNumbersContent() {
         r.usageStatus,
         r.doNotRelease ? "YES" : "NO",
         r.product,
+        getMergedDisplayTags(r.telnyxTags, r.customTags).join("; "),
         r.assignedOwnerLabel,
         r.purposeNote,
         r.campaignId,
@@ -344,7 +500,7 @@ function PhoneNumbersContent() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -352,8 +508,8 @@ function PhoneNumbersContent() {
             Active Phone Numbers
           </h1>
           <p className="mt-1 text-sm font-medium text-muted-foreground">
-            Track Used vs Available vs Idle numbers, Campaign IDs, message
-            counts, last used timestamps, voice forwarding, and safe release.
+            Filter by Project/Product, mark numbers with color-coded Tags &amp;
+            Usage Notes, inspect 10DLC slots, and manage safe release.
           </p>
         </div>
 
@@ -380,7 +536,7 @@ function PhoneNumbersContent() {
         </div>
       </div>
 
-      {/* View Tabs */}
+      {/* View Status Tabs */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card p-1.5">
         {(
           [
@@ -415,31 +571,268 @@ function PhoneNumbersContent() {
         ))}
       </div>
 
+      {/* Top Project / Product Switch Bar */}
+      <ProductSwitchBar
+        value={productFilter}
+        onChange={setProductFilter}
+        products={productSwitchItems}
+        totalCount={summary?.total ?? allRows.length}
+        allLabel="All Projects"
+        label="Project"
+        rightSlot={
+          productSummaries.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setShowProjectsOverview((s) => !s)}
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-accent cursor-pointer"
+            >
+              <FolderKanban className="h-3.5 w-3.5 text-primary" />
+              <span>
+                {activeNamedProjectsCount} Projects Breakdown
+              </span>
+              {showProjectsOverview ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+          ) : null
+        }
+      />
+
+      {/* Collapsible Projects / Products Health & Marking Summary ("Kitne projects h or kese h") */}
+      {showProjectsOverview && productSummaries.length > 0 ? (
+        <Card className="p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold uppercase tracking-wider text-foreground">
+                Projects &amp; Usage Breakdown
+              </span>
+              <Badge variant="default">
+                {activeNamedProjectsCount} Active Projects
+              </Badge>
+              <Badge variant="info">
+                Tagged:{" "}
+                {(summary?.total ?? 0) - (summary?.untaggedCount ?? 0)}/
+                {summary?.total ?? 0}
+              </Badge>
+              <Badge variant="success">
+                With Notes: {summary?.notedCount ?? 0}/{summary?.total ?? 0}
+              </Badge>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {(summary?.unnotedCount ?? 0) > 0 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setNoteFilter((prev) =>
+                      prev === "missing_note" ? "all" : "missing_note"
+                    )
+                  }
+                  className={cn(
+                    "rounded-md border px-2.5 py-1 font-semibold transition cursor-pointer",
+                    noteFilter === "missing_note"
+                      ? "border-amber-600/50 bg-amber-500/15 text-amber-900 dark:text-amber-200"
+                      : "border-border bg-muted/30 text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  Needs Note ({summary?.unnotedCount ?? 0})
+                </button>
+              ) : null}
+              {(summary?.untaggedCount ?? 0) > 0 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTagFilter((prev) =>
+                      prev === "__untagged__" ? "all" : "__untagged__"
+                    )
+                  }
+                  className={cn(
+                    "rounded-md border px-2.5 py-1 font-semibold transition cursor-pointer",
+                    tagFilter === "__untagged__"
+                      ? "border-amber-600/50 bg-amber-500/15 text-amber-900 dark:text-amber-200"
+                      : "border-border bg-muted/30 text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  Untagged ({summary?.untaggedCount ?? 0})
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {productSummaries.map((ps) => {
+              const isSelected = productFilter === ps.product;
+              const usedPct =
+                ps.total > 0 ? Math.round((ps.used / ps.total) * 100) : 0;
+              const availPct =
+                ps.total > 0 ? Math.round((ps.available / ps.total) * 100) : 0;
+              return (
+                <div
+                  key={ps.product}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() =>
+                    setProductFilter((prev) =>
+                      prev === ps.product ? "all" : ps.product
+                    )
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setProductFilter((prev) =>
+                        prev === ps.product ? "all" : ps.product
+                      );
+                    }
+                  }}
+                  className={cn(
+                    "flex flex-col justify-between rounded-xl border p-3 text-xs transition cursor-pointer",
+                    isSelected
+                      ? "border-primary bg-primary/[0.06] ring-1 ring-primary"
+                      : "border-border bg-muted/15 hover:border-primary/40 hover:bg-accent/40"
+                  )}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-bold text-[13.5px] text-foreground truncate">
+                        {ps.product}
+                      </span>
+                      <Badge
+                        variant={isSelected ? "default" : "secondary"}
+                        className="font-mono"
+                      >
+                        {ps.total}
+                      </Badge>
+                    </div>
+
+                    {/* Mini Used / Avail / Idle Strip */}
+                    <div className="mt-2 flex items-center gap-2 font-mono text-[11.5px]">
+                      <span className="font-semibold text-sky-700 dark:text-sky-300">
+                        {ps.used} used
+                      </span>
+                      <span className="text-muted-foreground">·</span>
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                        {ps.available} free
+                      </span>
+                      <span className="text-muted-foreground">·</span>
+                      <span className="font-semibold text-amber-700 dark:text-amber-300">
+                        {ps.idle_30d} idle
+                      </span>
+                    </div>
+
+                    <div className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      {usedPct > 0 ? (
+                        <div
+                          className="h-full bg-sky-500"
+                          style={{ width: `${usedPct}%` }}
+                        />
+                      ) : null}
+                      {availPct > 0 ? (
+                        <div
+                          className="h-full bg-emerald-500"
+                          style={{ width: `${availPct}%` }}
+                        />
+                      ) : null}
+                      {100 - usedPct - availPct > 0 ? (
+                        <div
+                          className="h-full bg-amber-500/80"
+                          style={{
+                            width: `${Math.max(0, 100 - usedPct - availPct)}%`,
+                          }}
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="mt-2.5 space-y-1.5 border-t border-border/60 pt-2">
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                      <span className="font-mono font-medium text-foreground/85">
+                        {formatUsd(ps.monthlyMrc)}/mo ·{" "}
+                        {ps.outbound30d + ps.inbound30d} sms · {ps.calls30d}{" "}
+                        calls
+                      </span>
+                      <span>
+                        {ps.notedCount}/{ps.total} noted
+                      </span>
+                    </div>
+                    {ps.topTags.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {ps.topTags.slice(0, 3).map((tg) => (
+                          <NumberTagBadge
+                            key={tg}
+                            tag={tg}
+                            size="xs"
+                            active={
+                              tagFilter.toLowerCase() === tg.toLowerCase()
+                            }
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setTagFilter((prev) =>
+                                prev.toLowerCase() === tg.toLowerCase()
+                                  ? "all"
+                                  : tg
+                              );
+                            }}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      ) : null}
+
       {/* Multi-Filter Toolbar */}
       {view !== "released" ? (
-        <Card className="p-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+        <Card className="p-4 space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
             <div className="sm:col-span-2">
               <Label>Search Everything</Label>
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Number, Campaign ID, Owner, Note, Tag, Webhook, SMS text…"
+                placeholder="Number, Project, Tag, Note, Owner, Campaign ID, Webhook, SMS…"
               />
             </div>
 
             <div>
-              <Label>Product</Label>
+              <Label>Tag Filter</Label>
               <Select
-                value={productFilter}
-                onChange={(e) => setProductFilter(e.target.value)}
+                value={tagFilter}
+                onChange={(e) => setTagFilter(e.target.value)}
               >
-                <option value="all">All Products</option>
-                {productOptions.map((p) => (
-                  <option key={p} value={p}>
-                    {p} ({summary?.byProduct?.[p] ?? 0})
+                <option value="all">All Tags</option>
+                <option value="__untagged__">
+                  Untagged Numbers ({summary?.untaggedCount ?? 0})
+                </option>
+                {tagOptions.map(([tg, cnt]) => (
+                  <option key={tg} value={tg}>
+                    #{tg} ({cnt})
                   </option>
                 ))}
+              </Select>
+            </div>
+
+            <div>
+              <Label>Notes &amp; Marking</Label>
+              <Select
+                value={noteFilter}
+                onChange={(e) => setNoteFilter(e.target.value)}
+              >
+                <option value="all">All Note States</option>
+                <option value="has_note">
+                  Has Usage Note / Owner ({summary?.notedCount ?? 0})
+                </option>
+                <option value="missing_note">
+                  Missing Note ({summary?.unnotedCount ?? 0})
+                </option>
+                <option value="unmarked">
+                  Unmarked (No Tag &amp; No Note)
+                </option>
               </Select>
             </div>
 
@@ -526,37 +919,61 @@ function PhoneNumbersContent() {
               </Select>
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <Label>Sort By</Label>
-              <Select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-              >
-                <option value="last_used_desc">Last Used (Newest)</option>
-                <option value="last_used_asc">Last Used (Oldest / Idle)</option>
-                <option value="sent_desc">Messages Sent (High → Low)</option>
-                <option value="last_outbound_desc">Last Outbound SMS</option>
-                <option value="last_inbound_desc">Last Inbound SMS</option>
-                <option value="last_call_desc">Last Voice Call</option>
-                <option value="cost_desc">
-                  Monthly Cost (MRC + 30d Usage)
-                </option>
-                <option value="product">Product (A–Z)</option>
-                <option value="number">Phone Number</option>
-              </Select>
+              <div className="flex gap-2">
+                <Select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                >
+                  <option value="last_used_desc">Last Used (Newest)</option>
+                  <option value="last_used_asc">
+                    Last Used (Oldest / Idle)
+                  </option>
+                  <option value="sent_desc">Messages Sent (High → Low)</option>
+                  <option value="last_outbound_desc">Last Outbound SMS</option>
+                  <option value="last_inbound_desc">Last Inbound SMS</option>
+                  <option value="last_call_desc">Last Voice Call</option>
+                  <option value="cost_desc">
+                    Monthly Cost (MRC + 30d Usage)
+                  </option>
+                  <option value="product">Project / Product (A–Z)</option>
+                  <option value="number">Phone Number</option>
+                </Select>
+                {hasActiveFilters ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={resetAllFilters}
+                    title="Clear all active filters"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset
+                  </Button>
+                ) : null}
+              </div>
             </div>
           </div>
         </Card>
       ) : null}
 
-      {/* Bulk Release Banner */}
-      {view !== "released" && selectedRows.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs">
-          <span className="font-medium">
-            {selectedRows.length} unlocked number
-            {selectedRows.length === 1 ? "" : "s"} selected
-          </span>
-          <div className="flex gap-2">
+      {/* Bulk Mark & Safe Release Banner */}
+      {view !== "released" && allSelectedRows.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/35 bg-primary/[0.06] px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-foreground">
+              {allSelectedRows.length} phone number
+              {allSelectedRows.length === 1 ? "" : "s"} selected
+            </span>
+            {allSelectedRows.length !== unlockedSelectedRows.length ? (
+              <Badge variant="warning">
+                {allSelectedRows.length - unlockedSelectedRows.length} Protected
+                (excluded from release)
+              </Badge>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"
@@ -566,12 +983,21 @@ function PhoneNumbersContent() {
             </Button>
             <Button
               size="sm"
-              variant="destructive"
-              onClick={() => setReleaseTargets(selectedRows)}
+              onClick={() => setMarkTargets(allSelectedRows)}
             >
-              <Trash2 className="h-3.5 w-3.5" />
-              Release Selected ({selectedRows.length})
+              <Tag className="h-3.5 w-3.5" />
+              Bulk Mark / Tag ({allSelectedRows.length})
             </Button>
+            {unlockedSelectedRows.length > 0 ? (
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => setReleaseTargets(unlockedSelectedRows)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Release Unlocked ({unlockedSelectedRows.length})
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -581,9 +1007,9 @@ function PhoneNumbersContent() {
         <Skeleton className="h-96 w-full" />
       ) : view === "released" ? (
         <Card className="overflow-hidden">
-          {releasedRows.length === 0 ? (
+          {filteredReleasedRows.length === 0 ? (
             <p className="p-10 text-center text-xs text-muted-foreground">
-              No released phone numbers recorded yet.
+              No released phone numbers match the current filter.
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -595,7 +1021,7 @@ function PhoneNumbersContent() {
                     <th className="px-4 py-2.5 font-medium">Released By</th>
                     <th className="px-4 py-2.5 font-medium">Reason</th>
                     <th className="px-4 py-2.5 font-medium">
-                      Previous Product & Campaign
+                      Previous Project, Tags &amp; Note
                     </th>
                     <th className="px-4 py-2.5 font-medium">
                       Last Used Before Release
@@ -603,31 +1029,57 @@ function PhoneNumbersContent() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {releasedRows.map((r) => (
-                    <tr key={r.phoneDigits}>
-                      <td className="px-4 py-3 font-mono font-semibold">
-                        {formatPhoneDisplay(r.phoneNumber)}
-                      </td>
-                      <td className="px-4 py-3">
-                        {formatDateTime(r.releasedAt)}
-                      </td>
-                      <td className="px-4 py-3">{r.releasedByEmail || "—"}</td>
-                      <td className="px-4 py-3">{r.releaseReason || "—"}</td>
-                      <td className="px-4 py-3">
-                        <span className="font-medium">
-                          {r.snapshot?.product || "—"}
-                        </span>
-                        {r.snapshot?.campaignId ? (
-                          <span className="ml-2 font-mono text-[11px] text-muted-foreground">
-                            ({r.snapshot.campaignId})
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">
-                        {formatDateTime(r.snapshot?.lastUsedAt)}
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredReleasedRows.map((r) => {
+                    const snapTags = getMergedDisplayTags(
+                      r.snapshot?.tags,
+                      []
+                    );
+                    return (
+                      <tr key={r.phoneDigits}>
+                        <td className="px-4 py-3 font-mono font-semibold">
+                          {formatPhoneDisplay(r.phoneNumber)}
+                        </td>
+                        <td className="px-4 py-3">
+                          {formatDateTime(r.releasedAt)}
+                        </td>
+                        <td className="px-4 py-3">
+                          {r.releasedByEmail || "—"}
+                        </td>
+                        <td className="px-4 py-3">{r.releaseReason || "—"}</td>
+                        <td className="max-w-sm px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold">
+                              {r.snapshot?.product || "—"}
+                            </span>
+                            {r.snapshot?.campaignId ? (
+                              <span className="font-mono text-[11px] text-muted-foreground">
+                                ({r.snapshot.campaignId})
+                              </span>
+                            ) : null}
+                          </div>
+                          {r.snapshot?.assignedOwnerLabel ||
+                          r.snapshot?.purposeNote ? (
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {r.snapshot?.assignedOwnerLabel
+                                ? `${r.snapshot.assignedOwnerLabel}: `
+                                : ""}
+                              {r.snapshot?.purposeNote}
+                            </p>
+                          ) : null}
+                          {snapTags.length > 0 ? (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {snapTags.map((tg) => (
+                                <NumberTagBadge key={tg} tag={tg} size="xs" />
+                              ))}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">
+                          {formatDateTime(r.snapshot?.lastUsedAt)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -641,22 +1093,22 @@ function PhoneNumbersContent() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-[1300px] w-full text-left text-sm">
+              <table className="min-w-[1380px] w-full text-left text-sm">
                 <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                   <tr>
                     <th className="px-3 py-2.5 w-8">
                       <input
                         type="checkbox"
                         checked={
-                          unlockedVisible.length > 0 &&
-                          unlockedVisible.every((r) =>
+                          filteredRows.length > 0 &&
+                          filteredRows.every((r) =>
                             selected.has(r.phoneNumber)
                           )
                         }
                         onChange={(e) => {
                           if (e.target.checked) {
                             setSelected(
-                              new Set(unlockedVisible.map((r) => r.phoneNumber))
+                              new Set(filteredRows.map((r) => r.phoneNumber))
                             );
                           } else {
                             setSelected(new Set());
@@ -667,10 +1119,10 @@ function PhoneNumbersContent() {
                     <th className="px-3 py-2.5 font-medium">Phone Number</th>
                     <th className="px-3 py-2.5 font-medium">Status</th>
                     <th className="px-3 py-2.5 font-medium">
-                      Product & Assignment
+                      Project, Tags &amp; Usage Note
                     </th>
                     <th className="px-3 py-2.5 font-medium">
-                      10DLC Campaign & Profile
+                      10DLC Campaign &amp; Profile
                     </th>
                     <th className="px-3 py-2.5 font-medium">
                       Sent / Recv / Calls
@@ -685,174 +1137,256 @@ function PhoneNumbersContent() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {filteredRows.map((r) => (
-                    <tr
-                      key={r.phoneNumber}
-                      onClick={() => inspectNumber(r.phoneNumber)}
-                      className="cursor-pointer transition-colors hover:bg-accent/45"
-                    >
-                      <td
-                        className="px-3 py-3"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <input
-                          type="checkbox"
-                          disabled={r.doNotRelease}
-                          checked={selected.has(r.phoneNumber)}
-                          onChange={() => {
-                            setSelected((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(r.phoneNumber))
-                                next.delete(r.phoneNumber);
-                              else next.add(r.phoneNumber);
-                              return next;
-                            });
-                          }}
-                        />
-                      </td>
+                  {filteredRows.map((r) => {
+                    const rowTags = getMergedDisplayTags(
+                      r.telnyxTags,
+                      r.customTags
+                    );
+                    const hasManualInfo =
+                      rowTags.length > 0 ||
+                      Boolean(r.purposeNote?.trim()) ||
+                      Boolean(r.assignedOwnerLabel?.trim());
 
-                      <td className="px-3.5 py-3.5">
-                        <div className="font-mono text-[14.5px] font-semibold text-foreground">
-                          {formatPhoneDisplay(r.phoneNumber)}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-medium text-muted-foreground">
-                            {r.phoneNumberType || "local"} ·{" "}
-                            {formatUsd(r.monthlyCost ?? 1)}/mo
-                          </span>
-                          {r.cnamListingEnabled ||
-                          (r.costBreakdown?.cnamMrc ?? 0) > 0 ? (
-                            <Badge variant="warning" className="px-1.5 py-0 text-[10.5px]">
-                              CNAM $0.40
+                    return (
+                      <tr
+                        key={r.phoneNumber}
+                        onClick={() => inspectNumber(r.phoneNumber)}
+                        className="cursor-pointer transition-colors hover:bg-accent/45"
+                      >
+                        <td
+                          className="px-3 py-3"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected.has(r.phoneNumber)}
+                            onChange={() => {
+                              setSelected((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(r.phoneNumber))
+                                  next.delete(r.phoneNumber);
+                                else next.add(r.phoneNumber);
+                                return next;
+                              });
+                            }}
+                          />
+                        </td>
+
+                        <td className="px-3.5 py-3.5">
+                          <div className="font-mono text-[14.5px] font-semibold text-foreground">
+                            {formatPhoneDisplay(r.phoneNumber)}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-medium text-muted-foreground">
+                              {r.phoneNumberType || "local"} ·{" "}
+                              {formatUsd(r.monthlyCost ?? 1)}/mo
+                            </span>
+                            {r.cnamListingEnabled ||
+                            (r.costBreakdown?.cnamMrc ?? 0) > 0 ? (
+                              <Badge
+                                variant="warning"
+                                className="px-1.5 py-0 text-[10.5px]"
+                              >
+                                CNAM $0.40
+                              </Badge>
+                            ) : null}
+                            {r.doNotRelease ? <ProtectedBadge /> : null}
+                          </div>
+                        </td>
+
+                        <td className="px-3.5 py-3.5">
+                          <UsageStatusBadge
+                            status={r.usageStatus}
+                            override={r.usageStatusOverride}
+                          />
+                        </td>
+
+                        <td className="max-w-[290px] px-3.5 py-3.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setProductFilter((prev) =>
+                                  prev === r.product ? "all" : r.product
+                                );
+                              }}
+                              title={`Filter by project: ${r.product}`}
+                              className="font-semibold text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+                            >
+                              {r.product}
+                            </button>
+                            {r.productOverride ? (
+                              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                                Custom
+                              </span>
+                            ) : null}
+                          </div>
+
+                          {r.assignedOwnerLabel ? (
+                            <div className="mt-0.5 truncate text-xs font-semibold text-foreground/85">
+                              {r.assignedOwnerLabel}
+                            </div>
+                          ) : null}
+
+                          {r.purposeNote ? (
+                            <p
+                              title={r.purposeNote}
+                              className="mt-0.5 line-clamp-2 text-xs leading-snug text-muted-foreground"
+                            >
+                              {r.purposeNote}
+                            </p>
+                          ) : null}
+
+                          {rowTags.length > 0 ? (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {rowTags.map((tg) => (
+                                <NumberTagBadge
+                                  key={tg}
+                                  tag={tg}
+                                  size="xs"
+                                  active={
+                                    tagFilter.toLowerCase() === tg.toLowerCase()
+                                  }
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setTagFilter((prev) =>
+                                      prev.toLowerCase() === tg.toLowerCase()
+                                        ? "all"
+                                        : tg
+                                    );
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          ) : null}
+
+                          {!hasManualInfo ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setMarkTargets([r]);
+                              }}
+                              className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-dashed border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-primary/50 hover:text-primary cursor-pointer"
+                            >
+                              <Plus className="h-3 w-3" />
+                              Add Tag / Note
+                            </button>
+                          ) : null}
+
+                          {r.voiceForwardingEnabled && r.voiceForwardsTo ? (
+                            <div className="mt-1.5 inline-flex items-center gap-1 font-mono text-xs font-semibold text-violet-700 dark:text-violet-300">
+                              <PhoneForwarded className="h-3.5 w-3.5" />
+                              {formatPhoneDisplay(r.voiceForwardsTo)}
+                            </div>
+                          ) : null}
+                        </td>
+
+                        <td className="max-w-[230px] px-3.5 py-3.5">
+                          {r.campaignId ? (
+                            <div className="font-mono text-xs font-semibold text-primary">
+                              {r.campaignId}
+                            </div>
+                          ) : (
+                            <span className="text-xs font-medium text-muted-foreground">
+                              No 10DLC Campaign
+                            </span>
+                          )}
+                          <div className="mt-0.5 truncate text-xs font-medium text-muted-foreground">
+                            {r.profileName || "No Messaging Profile"}
+                          </div>
+                        </td>
+
+                        <td className="px-3.5 py-3.5 font-mono text-[13.5px]">
+                          <div>
+                            <span className="font-semibold text-sky-700 dark:text-sky-300">
+                              {r.outboundCountTotal} sent
+                            </span>{" "}
+                            ·{" "}
+                            <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                              {r.inboundCountTotal} in
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-xs font-medium text-muted-foreground">
+                            {r.callCountTotal} calls · {formatUsd(r.cost30d, 3)}
+                          </div>
+                        </td>
+
+                        <td className="px-3.5 py-3.5">
+                          <div className="font-semibold text-foreground">
+                            {formatRelativeAge(r.lastUsedAt)}
+                          </div>
+                          <div className="text-xs font-medium text-muted-foreground">
+                            {formatDateTime(r.lastUsedAt)}
+                          </div>
+                          {r.lastUsedChannel ? (
+                            <Badge variant="outline" className="mt-1">
+                              {r.lastUsedChannel.replace(/_/g, " ")}
                             </Badge>
                           ) : null}
-                          {r.doNotRelease ? <ProtectedBadge /> : null}
-                        </div>
-                      </td>
+                        </td>
 
-                      <td className="px-3.5 py-3.5">
-                        <UsageStatusBadge
-                          status={r.usageStatus}
-                          override={r.usageStatusOverride}
-                        />
-                      </td>
+                        <td className="max-w-[260px] px-3.5 py-3.5 text-[13px]">
+                          {r.lastInbound?.at ? (
+                            <div className="truncate">
+                              <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                                IN:
+                              </span>{" "}
+                              {r.lastInbound.text ||
+                                `From ${formatPhoneDisplay(r.lastInbound.from)} (${formatRelativeAge(r.lastInbound.at)})`}
+                            </div>
+                          ) : null}
+                          {r.lastOutbound?.at ? (
+                            <div className="mt-1 truncate">
+                              <span className="font-bold text-sky-700 dark:text-sky-300">
+                                OUT:
+                              </span>{" "}
+                              {r.lastOutbound.text ||
+                                `To ${formatPhoneDisplay(r.lastOutbound.to)} (${formatRelativeAge(r.lastOutbound.at)})`}
+                            </div>
+                          ) : null}
+                          {!r.lastInbound?.at && !r.lastOutbound?.at ? (
+                            <span className="text-muted-foreground">—</span>
+                          ) : null}
+                        </td>
 
-                      <td className="max-w-[230px] px-3.5 py-3.5">
-                        <div className="font-semibold text-foreground">
-                          {r.product}
-                        </div>
-                        {r.assignedOwnerLabel ? (
-                          <div className="truncate text-xs font-medium text-foreground/85">
-                            {r.assignedOwnerLabel}
-                          </div>
-                        ) : null}
-                        {r.purposeNote ? (
-                          <div className="truncate text-xs text-muted-foreground">
-                            {r.purposeNote}
-                          </div>
-                        ) : null}
-                        {r.voiceForwardingEnabled && r.voiceForwardsTo ? (
-                          <div className="mt-1 inline-flex items-center gap-1 font-mono text-xs font-semibold text-violet-700 dark:text-violet-300">
-                            <PhoneForwarded className="h-3.5 w-3.5" />
-                            {formatPhoneDisplay(r.voiceForwardsTo)}
-                          </div>
-                        ) : null}
-                      </td>
-
-                      <td className="max-w-[230px] px-3.5 py-3.5">
-                        {r.campaignId ? (
-                          <div className="font-mono text-xs font-semibold text-primary">
-                            {r.campaignId}
-                          </div>
-                        ) : (
-                          <span className="text-xs font-medium text-muted-foreground">
-                            No 10DLC Campaign
-                          </span>
-                        )}
-                        <div className="mt-0.5 truncate text-xs font-medium text-muted-foreground">
-                          {r.profileName || "No Messaging Profile"}
-                        </div>
-                      </td>
-
-                      <td className="px-3.5 py-3.5 font-mono text-[13.5px]">
-                        <div>
-                          <span className="font-semibold text-sky-700 dark:text-sky-300">
-                            {r.outboundCountTotal} sent
-                          </span>{" "}
-                          ·{" "}
-                          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                            {r.inboundCountTotal} in
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-xs font-medium text-muted-foreground">
-                          {r.callCountTotal} calls · {formatUsd(r.cost30d, 3)}
-                        </div>
-                      </td>
-
-                      <td className="px-3.5 py-3.5">
-                        <div className="font-semibold text-foreground">
-                          {formatRelativeAge(r.lastUsedAt)}
-                        </div>
-                        <div className="text-xs font-medium text-muted-foreground">
-                          {formatDateTime(r.lastUsedAt)}
-                        </div>
-                        {r.lastUsedChannel ? (
-                          <Badge variant="outline" className="mt-1">
-                            {r.lastUsedChannel.replace(/_/g, " ")}
-                          </Badge>
-                        ) : null}
-                      </td>
-
-                      <td className="max-w-[270px] px-3.5 py-3.5 text-[13px]">
-                        {r.lastInbound?.at ? (
-                          <div className="truncate">
-                            <span className="font-bold text-emerald-700 dark:text-emerald-300">
-                              IN:
-                            </span>{" "}
-                            {r.lastInbound.text ||
-                              `From ${formatPhoneDisplay(r.lastInbound.from)} (${formatRelativeAge(r.lastInbound.at)})`}
-                          </div>
-                        ) : null}
-                        {r.lastOutbound?.at ? (
-                          <div className="mt-1 truncate">
-                            <span className="font-bold text-sky-700 dark:text-sky-300">
-                              OUT:
-                            </span>{" "}
-                            {r.lastOutbound.text ||
-                              `To ${formatPhoneDisplay(r.lastOutbound.to)} (${formatRelativeAge(r.lastOutbound.at)})`}
-                          </div>
-                        ) : null}
-                        {!r.lastInbound?.at && !r.lastOutbound?.at ? (
-                          <span className="text-muted-foreground">—</span>
-                        ) : null}
-                      </td>
-
-                      <td
-                        className="px-3 py-3 text-right"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="inline-flex items-center gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => inspectNumber(r.phoneNumber)}
-                          >
-                            Details
-                          </Button>
-                          {!r.doNotRelease ? (
+                        <td
+                          className="px-3 py-3 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-1.5">
                             <Button
                               size="sm"
-                              variant="ghost"
-                              className="text-rose-600 hover:text-rose-700"
-                              onClick={() => setReleaseTargets([r])}
+                              variant="outline"
+                              title="Quick-mark Project, Tags & Usage Note"
+                              onClick={() => setMarkTargets([r])}
                             >
-                              Release
+                              <Tag className="h-3.5 w-3.5" />
+                              Mark
                             </Button>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => inspectNumber(r.phoneNumber)}
+                            >
+                              Details
+                            </Button>
+                            {!r.doNotRelease ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-rose-600 hover:text-rose-700"
+                                onClick={() => setReleaseTargets([r])}
+                              >
+                                Release
+                              </Button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -863,6 +1397,13 @@ function PhoneNumbersContent() {
           </div>
         </Card>
       )}
+
+      <QuickMarkDialog
+        targets={markTargets}
+        onClose={() => setMarkTargets(null)}
+        knownProducts={knownProducts}
+        existingWorkspaceTags={tagOptions.map(([tg]) => tg)}
+      />
 
       <BuyNumberDialog
         open={buyOpen}

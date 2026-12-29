@@ -15,6 +15,10 @@ import {
   DeliveryStatusBadge,
   KpiStatCard,
 } from "@/components/telnyx/status-pills";
+import {
+  NumberTagBadge,
+  ProductSwitchBar,
+} from "@/components/telnyx/tag-pills";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form-controls";
 import {
@@ -94,7 +98,12 @@ export default function IncomingSmsPage() {
   });
 
   const d = incomingQ.data;
-  const products = Object.keys(numbersQ.data?.summary?.byProduct ?? {}).sort();
+  const byProduct: Record<string, number> =
+    numbersQ.data?.summary?.byProduct ?? {};
+  const products = Object.keys(byProduct).sort();
+  const productSwitchItems = Object.entries(byProduct)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name, count]) => ({ name, count }));
 
   return (
     <div className="space-y-6">
@@ -144,6 +153,21 @@ export default function IncomingSmsPage() {
           </Button>
         ) : null}
       </div>
+
+      {/* Project / Product Switch Bar */}
+      {productSwitchItems.length > 0 ? (
+        <ProductSwitchBar
+          value={product}
+          onChange={(next) => {
+            setProduct(next);
+            setPage(1);
+          }}
+          products={productSwitchItems}
+          totalCount={numbersQ.data?.summary?.total}
+          allLabel="All Projects"
+          label="Project"
+        />
+      ) : null}
 
       {/* Filters */}
       <Card className="p-4 space-y-3">
@@ -394,10 +418,30 @@ export default function IncomingSmsPage() {
                               {formatPhoneDisplay(m.to)}
                             </span>
                           </td>
-                          <td className="px-4 py-3.5">
+                          <td className="max-w-[240px] px-4 py-3.5">
                             <div className="font-semibold">{m.product}</div>
+                            {m.assignedOwnerLabel ? (
+                              <div className="truncate text-xs font-medium text-foreground/80">
+                                {m.assignedOwnerLabel}
+                              </div>
+                            ) : null}
+                            {m.ownNumberNote ? (
+                              <div
+                                title={m.ownNumberNote}
+                                className="truncate text-xs text-muted-foreground"
+                              >
+                                {m.ownNumberNote}
+                              </div>
+                            ) : null}
+                            {m.ownNumberTags && m.ownNumberTags.length > 0 ? (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {m.ownNumberTags.slice(0, 3).map((tg) => (
+                                  <NumberTagBadge key={tg} tag={tg} size="xs" />
+                                ))}
+                              </div>
+                            ) : null}
                             {m.campaignId ? (
-                              <div className="font-mono text-xs font-medium text-muted-foreground">
+                              <div className="mt-0.5 font-mono text-[11px] font-medium text-muted-foreground">
                                 {m.campaignId}
                               </div>
                             ) : null}
