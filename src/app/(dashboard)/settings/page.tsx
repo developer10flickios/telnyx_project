@@ -135,10 +135,10 @@ export default function SettingsAndProfilesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">
-          Messaging Profiles, Sync & Audit Logs
+        <h1 className="text-2xl font-bold tracking-tight">
+          Messaging Profiles, Rules & Sync
         </h1>
-        <p className="text-xs text-muted-foreground">
+        <p className="mt-1 text-sm font-medium text-muted-foreground">
           Manage Telnyx Messaging Profiles, configure automatic Convoia product
           mapping rules, run deep MDR/CDR syncs, and review audit history.
         </p>
@@ -161,9 +161,9 @@ export default function SettingsAndProfilesPage() {
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer ${
+            className={`rounded-lg px-3.5 py-2 text-[13.5px] font-semibold cursor-pointer ${
               tab === t.id
-                ? "bg-primary text-primary-foreground"
+                ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground"
             }`}
           >
@@ -190,8 +190,8 @@ export default function SettingsAndProfilesPage() {
             </Button>
           </CardHeader>
           <div className="overflow-x-auto">
-            <table className="min-w-[950px] w-full text-left text-xs">
-              <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+            <table className="min-w-[980px] w-full text-left text-sm">
+              <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">Profile Name & ID</th>
                   <th className="px-4 py-2.5 font-medium">Detected Product</th>
@@ -461,8 +461,8 @@ export default function SettingsAndProfilesPage() {
             </Link>
           </CardHeader>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">Timestamp</th>
                   <th className="px-4 py-2.5 font-medium">Admin</th>

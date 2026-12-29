@@ -97,25 +97,25 @@ export default function OverviewDashboardPage() {
       {/* Header & Range Picker */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Telnyx Account Overview
           </h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-1 text-sm font-medium text-muted-foreground">
             Complete visibility across all Telnyx phone numbers, 10DLC campaign
             slots, outbound/inbound SMS, and voice calls in one place.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-border bg-card p-1">
+          <div className="inline-flex rounded-xl border border-border bg-card p-1 shadow-2xs">
             {PRESETS.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => setPreset(p.id)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+                className={`rounded-lg px-3 py-1.5 text-[13px] font-semibold transition cursor-pointer ${
                   preset === p.id
-                    ? "bg-primary text-primary-foreground shadow-2xs"
+                    ? "bg-primary text-primary-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -178,10 +178,10 @@ export default function OverviewDashboardPage() {
                 <Link
                   key={a.id}
                   href={a.href}
-                  className={`flex items-start justify-between gap-3 rounded-xl border p-3.5 text-xs transition hover:shadow-xs ${
+                  className={`flex items-start justify-between gap-3 rounded-xl border p-4 text-[13.5px] transition hover:shadow-sm ${
                     a.severity === "danger"
-                      ? "border-rose-500/30 bg-rose-500/8 text-rose-800 dark:text-rose-200"
-                      : "border-amber-500/30 bg-amber-500/8 text-amber-900 dark:text-amber-200"
+                      ? "border-rose-600/35 bg-rose-500/10 text-rose-900 dark:text-rose-200"
+                      : "border-amber-600/35 bg-amber-500/12 text-amber-950 dark:text-amber-200"
                   }`}
                 >
                   <div className="flex items-start gap-2.5">
@@ -385,30 +385,30 @@ export default function OverviewDashboardPage() {
               </Link>
             </CardHeader>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                   <tr>
-                    <th className="px-4 py-2.5 font-medium">Product</th>
-                    <th className="px-4 py-2.5 text-right font-medium">
+                    <th className="px-4 py-3 font-semibold">Product</th>
+                    <th className="px-4 py-3 text-right font-semibold">
                       Total Numbers
                     </th>
-                    <th className="px-4 py-2.5 text-right font-medium">Used</th>
-                    <th className="px-4 py-2.5 text-right font-medium">
+                    <th className="px-4 py-3 text-right font-semibold">Used</th>
+                    <th className="px-4 py-3 text-right font-semibold">
                       Available
                     </th>
-                    <th className="px-4 py-2.5 text-right font-medium">
+                    <th className="px-4 py-3 text-right font-semibold">
                       Idle 30d+
                     </th>
-                    <th className="px-4 py-2.5 text-right font-medium">
+                    <th className="px-4 py-3 text-right font-semibold">
                       30d Sent SMS
                     </th>
-                    <th className="px-4 py-2.5 text-right font-medium">
+                    <th className="px-4 py-3 text-right font-semibold">
                       30d Received SMS
                     </th>
-                    <th className="px-4 py-2.5 text-right font-medium">
+                    <th className="px-4 py-3 text-right font-semibold">
                       30d Voice Calls
                     </th>
-                    <th className="px-4 py-2.5 text-right font-medium">
+                    <th className="px-4 py-3 text-right font-semibold">
                       30d Usage Cost
                     </th>
                   </tr>
@@ -422,33 +422,33 @@ export default function OverviewDashboardPage() {
                           `/phone-numbers?product=${encodeURIComponent(row.product)}`
                         )
                       }
-                      className="cursor-pointer hover:bg-accent/40"
+                      className="cursor-pointer hover:bg-primary/[0.04]"
                     >
-                      <td className="px-4 py-3 font-semibold text-foreground">
+                      <td className="px-4 py-3.5 font-semibold text-foreground">
                         {row.product}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-medium">
+                      <td className="px-4 py-3.5 text-right font-mono font-semibold">
                         {row.totalNumbers}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono text-sky-600 dark:text-sky-400">
+                      <td className="px-4 py-3.5 text-right font-mono font-semibold text-sky-700 dark:text-sky-300">
                         {row.usedNumbers}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono text-emerald-600 dark:text-emerald-400">
+                      <td className="px-4 py-3.5 text-right font-mono font-semibold text-emerald-700 dark:text-emerald-300">
                         {row.availableNumbers}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono text-amber-600 dark:text-amber-400">
+                      <td className="px-4 py-3.5 text-right font-mono font-semibold text-amber-700 dark:text-amber-300">
                         {row.idleNumbers}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono">
+                      <td className="px-4 py-3.5 text-right font-mono font-medium">
                         {formatNumber(row.outbound30d)}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono">
+                      <td className="px-4 py-3.5 text-right font-mono font-medium">
                         {formatNumber(row.inbound30d)}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono">
+                      <td className="px-4 py-3.5 text-right font-mono font-medium">
                         {formatNumber(row.calls30d)}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono">
+                      <td className="px-4 py-3.5 text-right font-mono font-medium">
                         {formatUsd(row.cost30d, 3)}
                       </td>
                     </tr>

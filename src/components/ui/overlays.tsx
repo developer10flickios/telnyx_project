@@ -32,7 +32,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -40,16 +40,18 @@ export function Dialog({
     >
       <div
         className={cn(
-          "relative max-h-[90vh] w-full overflow-y-auto rounded-xl border border-border bg-card shadow-xl",
+          "relative max-h-[90vh] w-full overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl",
           maxWidthClass
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-card/95 px-5 py-4 backdrop-blur">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-card/95 px-6 py-4 backdrop-blur">
           <div>
-            <h2 className="text-base font-semibold text-foreground">{title}</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">
+              {title}
+            </h2>
             {description ? (
-              <p className="mt-0.5 text-xs text-muted-foreground">
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 {description}
               </p>
             ) : null}
@@ -58,12 +60,12 @@ export function Dialog({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-6">{children}</div>
       </div>
     </div>
   );
@@ -97,7 +99,7 @@ export function Sheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[2px]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -110,13 +112,13 @@ export function Sheet({
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-4">
           <div className="min-w-0">
-            <h2 className="truncate text-base font-semibold text-foreground">
+            <h2 className="truncate text-lg font-bold tracking-tight text-foreground">
               {title}
             </h2>
             {subtitle ? (
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+              <p className="mt-1 truncate text-[13.5px] font-medium text-muted-foreground">
                 {subtitle}
               </p>
             ) : null}
@@ -125,12 +127,12 @@ export function Sheet({
             type="button"
             onClick={onClose}
             aria-label="Close drawer"
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-5">{children}</div>
+        <div className="flex-1 overflow-y-auto p-6">{children}</div>
       </div>
     </div>
   );

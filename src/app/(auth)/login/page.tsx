@@ -42,24 +42,24 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <Radio className="h-5 w-5" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md">
+            <Radio className="h-6 w-6" />
           </div>
-          <h1 className="mt-4 text-xl font-semibold tracking-tight text-foreground">
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-foreground">
             Convoia Telnyx Control Center
           </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1.5 text-sm font-medium text-muted-foreground">
             Unified Phone Numbers, 10DLC Campaigns, SMS Analytics & Voice Calls
           </p>
         </div>
 
         <Card>
-          <CardContent className="p-6">
+          <CardContent className="p-6 sm:p-7">
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <Label htmlFor="email">Platform Admin Email</Label>
+                <Label htmlFor="email">Admin Account Email</Label>
                 <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     id="email"
                     type="email"
@@ -68,7 +68,7 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="admin@convoia.com"
-                    className="pl-9"
+                    className="pl-10"
                   />
                 </div>
               </div>
@@ -76,7 +76,7 @@ export default function LoginPage() {
               <div>
                 <Label htmlFor="password">Password</Label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     id="password"
                     type="password"
@@ -85,18 +85,18 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••••••"
-                    className="pl-9"
+                    className="pl-10"
                   />
                 </div>
               </div>
 
               {error ? (
-                <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                <div className="rounded-lg border border-rose-600/30 bg-rose-500/10 px-3.5 py-2.5 text-sm font-medium text-rose-700 dark:text-rose-300">
                   {error}
                 </div>
               ) : null}
 
-              <Button type="submit" className="w-full" disabled={loading}>
+              <Button type="submit" size="lg" className="w-full" disabled={loading}>
                 {loading ? "Signing in…" : "Sign in to Control Center"}
               </Button>
             </form>

@@ -150,10 +150,10 @@ function SmsAnalyticsContent() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">
+          <h1 className="text-2xl font-bold tracking-tight">
             SMS Analytics & Message Explorer
           </h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-1 text-sm font-medium text-muted-foreground">
             Account-wide outbound & inbound SMS throughput, delivery status,
             carrier failure reasons, live UUID lookup, and Test SMS sender.
           </p>
@@ -219,20 +219,20 @@ function SmsAnalyticsContent() {
           className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
         >
           <div>
-            <p className="text-xs font-semibold text-foreground">
+            <p className="text-sm font-bold text-foreground">
               Live Telnyx Message UUID Lookup
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="mt-0.5 text-[13px] text-muted-foreground">
               Paste any Telnyx message UUID to fetch live carrier delivery
               status, segments, cost, error code, and raw JSON.
             </p>
           </div>
-          <div className="flex w-full gap-2 sm:w-auto sm:min-w-[380px]">
+          <div className="flex w-full gap-2 sm:w-auto sm:min-w-[400px]">
             <Input
               value={uuidLookup}
               onChange={(e) => setUuidLookup(e.target.value)}
               placeholder="e.g. 40318b9a-7c12-4d3e-9a01-…"
-              className="font-mono text-xs"
+              className="font-mono text-[13.5px]"
             />
             <Button type="submit" size="sm" disabled={!uuidLookup.trim()}>
               <Search className="h-3.5 w-3.5" />
@@ -635,18 +635,18 @@ function SmsAnalyticsContent() {
             </CardHeader>
 
             <div className="overflow-x-auto">
-              <table className="min-w-[1100px] w-full text-left text-xs">
-                <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+              <table className="min-w-[1140px] w-full text-left text-sm">
+                <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                   <tr>
-                    <th className="px-4 py-2.5 font-medium">Time</th>
-                    <th className="px-4 py-2.5 font-medium">Dir</th>
-                    <th className="px-4 py-2.5 font-medium">Status</th>
-                    <th className="px-4 py-2.5 font-medium">From → To</th>
-                    <th className="px-4 py-2.5 font-medium">
+                    <th className="px-4 py-3 font-semibold">Time</th>
+                    <th className="px-4 py-3 font-semibold">Dir</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold">From → To</th>
+                    <th className="px-4 py-3 font-semibold">
                       Product & Campaign
                     </th>
-                    <th className="px-4 py-2.5 font-medium">Message Text</th>
-                    <th className="px-4 py-2.5 font-medium">
+                    <th className="px-4 py-3 font-semibold">Message Text</th>
+                    <th className="px-4 py-3 font-semibold">
                       Carrier / Cost
                     </th>
                   </tr>
@@ -656,42 +656,42 @@ function SmsAnalyticsContent() {
                     <tr
                       key={m.messageUuid}
                       onClick={() => inspectMessage(m.messageUuid)}
-                      className="cursor-pointer hover:bg-accent/45"
+                      className="cursor-pointer hover:bg-primary/[0.04]"
                     >
-                      <td className="whitespace-nowrap px-4 py-3">
+                      <td className="whitespace-nowrap px-4 py-3.5 font-medium">
                         {formatDateTime(m.sentAt)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3.5">
                         <DirectionBadge direction={m.direction} />
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3.5">
                         <DeliveryStatusBadge status={m.deliveryStatus} />
                       </td>
-                      <td className="px-4 py-3 font-mono text-[11px]">
+                      <td className="px-4 py-3.5 font-mono text-[13px] font-medium">
                         <div>{formatPhoneDisplay(m.from)}</div>
                         <div className="text-muted-foreground">
                           → {formatPhoneDisplay(m.to)}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium">{m.product}</div>
+                      <td className="px-4 py-3.5">
+                        <div className="font-semibold">{m.product}</div>
                         {m.campaignId ? (
-                          <div className="font-mono text-[11px] text-muted-foreground">
+                          <div className="font-mono text-xs font-medium text-muted-foreground">
                             {m.campaignId}
                           </div>
                         ) : null}
                       </td>
-                      <td className="max-w-xs px-4 py-3">
+                      <td className="max-w-xs px-4 py-3.5">
                         {m.text ? (
-                          <p className="line-clamp-2">{m.text}</p>
+                          <p className="line-clamp-2 font-medium">{m.text}</p>
                         ) : (
-                          <span className="italic text-muted-foreground">
+                          <span className="italic text-xs font-medium text-muted-foreground">
                             [{m.textStatus.replace(/_/g, " ")}]
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-mono text-[11px]">
-                        <div>{m.carrier || "—"}</div>
+                      <td className="px-4 py-3.5 font-mono text-xs font-medium">
+                        <div className="text-foreground">{m.carrier || "—"}</div>
                         <div className="text-muted-foreground">
                           {m.parts} seg · {formatUsd(m.cost, 4)}
                         </div>

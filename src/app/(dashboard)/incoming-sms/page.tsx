@@ -100,10 +100,10 @@ export default function IncomingSmsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">
+          <h1 className="text-2xl font-bold tracking-tight">
             Incoming SMS Logs
           </h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-1 text-sm font-medium text-muted-foreground">
             Customer text replies received across all Telnyx numbers, hydrated
             message text bodies, and real-time webhook deliveries.
           </p>
@@ -347,25 +347,25 @@ export default function IncomingSmsPage() {
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="min-w-[1050px] w-full text-left text-xs">
-                    <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                  <table className="min-w-[1080px] w-full text-left text-sm">
+                    <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                       <tr>
-                        <th className="px-4 py-2.5 font-medium">
+                        <th className="px-4 py-3 font-semibold">
                           Received Time
                         </th>
-                        <th className="px-4 py-2.5 font-medium">
+                        <th className="px-4 py-3 font-semibold">
                           Customer Sender (From)
                         </th>
-                        <th className="px-4 py-2.5 font-medium">
+                        <th className="px-4 py-3 font-semibold">
                           Telnyx Number (To)
                         </th>
-                        <th className="px-4 py-2.5 font-medium">
+                        <th className="px-4 py-3 font-semibold">
                           Product & Campaign
                         </th>
-                        <th className="px-4 py-2.5 font-medium">
+                        <th className="px-4 py-3 font-semibold">
                           Reply Message Text
                         </th>
-                        <th className="px-4 py-2.5 font-medium">Status</th>
+                        <th className="px-4 py-3 font-semibold">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -373,16 +373,16 @@ export default function IncomingSmsPage() {
                         <tr
                           key={m.messageUuid}
                           onClick={() => inspectMessage(m.messageUuid)}
-                          className="cursor-pointer hover:bg-accent/45"
+                          className="cursor-pointer hover:bg-primary/[0.04]"
                         >
-                          <td className="whitespace-nowrap px-4 py-3">
+                          <td className="whitespace-nowrap px-4 py-3.5 font-medium">
                             {formatDateTime(m.sentAt)}
                           </td>
-                          <td className="px-4 py-3 font-mono font-semibold">
+                          <td className="px-4 py-3.5 font-mono font-semibold">
                             {formatPhoneDisplay(m.from)}
                           </td>
                           <td
-                            className="px-4 py-3"
+                            className="px-4 py-3.5"
                             onClick={(e) => {
                               if (m.to) {
                                 e.stopPropagation();
@@ -390,30 +390,30 @@ export default function IncomingSmsPage() {
                               }
                             }}
                           >
-                            <span className="font-mono font-medium text-primary hover:underline">
+                            <span className="font-mono font-semibold text-primary hover:underline">
                               {formatPhoneDisplay(m.to)}
                             </span>
                           </td>
-                          <td className="px-4 py-3">
-                            <div className="font-medium">{m.product}</div>
+                          <td className="px-4 py-3.5">
+                            <div className="font-semibold">{m.product}</div>
                             {m.campaignId ? (
-                              <div className="font-mono text-[11px] text-muted-foreground">
+                              <div className="font-mono text-xs font-medium text-muted-foreground">
                                 {m.campaignId}
                               </div>
                             ) : null}
                           </td>
-                          <td className="max-w-sm px-4 py-3">
+                          <td className="max-w-sm px-4 py-3.5">
                             {m.text ? (
                               <p className="line-clamp-2 font-medium">
                                 {m.text}
                               </p>
                             ) : (
-                              <span className="italic text-muted-foreground">
+                              <span className="italic text-xs font-medium text-muted-foreground">
                                 [{m.textStatus.replace(/_/g, " ")}]
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3.5">
                             <DeliveryStatusBadge status={m.deliveryStatus} />
                           </td>
                         </tr>
@@ -439,8 +439,8 @@ export default function IncomingSmsPage() {
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                       <tr>
                         <th className="px-4 py-2.5 font-medium">Occurred At</th>
                         <th className="px-4 py-2.5 font-medium">Event Type</th>

@@ -243,10 +243,10 @@ export default function AccountsAndAuditLogsPage() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">
+          <h1 className="text-2xl font-bold tracking-tight">
             Accounts & Activity Audit
           </h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-1 text-sm font-medium text-muted-foreground">
             Manage team accounts and track every sign-in, configuration edit,
             number buy/release, campaign change, inspection, and CSV export per
             account.
@@ -379,7 +379,7 @@ export default function AccountsAndAuditLogsPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-foreground">
+                        <p className="truncate text-base font-bold text-foreground">
                           {acc.name}
                         </p>
                         <Badge
@@ -389,7 +389,7 @@ export default function AccountsAndAuditLogsPage() {
                         </Badge>
                         <Badge variant="outline">{acc.role}</Badge>
                       </div>
-                      <p className="mt-0.5 truncate font-mono text-xs text-primary">
+                      <p className="mt-0.5 truncate font-mono text-[13.5px] font-semibold text-primary">
                         {acc.email}
                       </p>
                     </div>
@@ -407,34 +407,34 @@ export default function AccountsAndAuditLogsPage() {
                     </Button>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-4 gap-2 rounded-lg bg-muted/40 p-2 text-center text-[11px]">
+                  <div className="mt-3 grid grid-cols-4 gap-2 rounded-lg bg-muted/60 p-2.5 text-center text-xs">
                     <div>
-                      <p className="font-mono font-semibold text-foreground">
+                      <p className="font-mono text-sm font-bold text-foreground">
                         {acc.stats.totalEvents}
                       </p>
-                      <p className="text-muted-foreground">Total</p>
+                      <p className="font-medium text-muted-foreground">Total</p>
                     </div>
                     <div>
-                      <p className="font-mono font-semibold text-violet-600 dark:text-violet-400">
+                      <p className="font-mono text-sm font-bold text-violet-700 dark:text-violet-300">
                         {acc.stats.loginCount}
                       </p>
-                      <p className="text-muted-foreground">Logins</p>
+                      <p className="font-medium text-muted-foreground">Logins</p>
                     </div>
                     <div>
-                      <p className="font-mono font-semibold text-sky-600 dark:text-sky-400">
+                      <p className="font-mono text-sm font-bold text-sky-700 dark:text-sky-300">
                         {acc.stats.mutationCount}
                       </p>
-                      <p className="text-muted-foreground">Changes</p>
+                      <p className="font-medium text-muted-foreground">Changes</p>
                     </div>
                     <div>
-                      <p className="font-mono font-semibold text-amber-600 dark:text-amber-400">
+                      <p className="font-mono text-sm font-bold text-amber-700 dark:text-amber-300">
                         {acc.stats.exportCount}
                       </p>
-                      <p className="text-muted-foreground">Exports</p>
+                      <p className="font-medium text-muted-foreground">Exports</p>
                     </div>
                   </div>
 
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
                     <span>
                       Last Login:{" "}
                       <strong className="text-foreground">
@@ -622,17 +622,17 @@ export default function AccountsAndAuditLogsPage() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-[1050px] w-full text-left text-xs">
-                <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+              <table className="min-w-[1080px] w-full text-left text-sm">
+                <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                   <tr>
-                    <th className="px-4 py-2.5 font-medium">When</th>
-                    <th className="px-4 py-2.5 font-medium">Account (Who)</th>
-                    <th className="px-4 py-2.5 font-medium">Category</th>
-                    <th className="px-4 py-2.5 font-medium">
+                    <th className="px-4 py-3 font-semibold">When</th>
+                    <th className="px-4 py-3 font-semibold">Account (Who)</th>
+                    <th className="px-4 py-3 font-semibold">Category</th>
+                    <th className="px-4 py-3 font-semibold">
                       Activity Summary (What)
                     </th>
-                    <th className="px-4 py-2.5 font-medium">Target</th>
-                    <th className="px-4 py-2.5 font-medium">IP Address</th>
+                    <th className="px-4 py-3 font-semibold">Target</th>
+                    <th className="px-4 py-3 font-semibold">IP Address</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -640,29 +640,29 @@ export default function AccountsAndAuditLogsPage() {
                     <tr
                       key={l.id}
                       onClick={() => setSelectedLog(l)}
-                      className="cursor-pointer hover:bg-accent/45"
+                      className="cursor-pointer hover:bg-primary/[0.04]"
                     >
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <div className="font-medium">
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        <div className="font-semibold">
                           {formatDateTime(l.createdAt)}
                         </div>
-                        <div className="text-[11px] text-muted-foreground">
+                        <div className="text-xs font-medium text-muted-foreground">
                           {formatRelativeAge(l.createdAt)}
                         </div>
                       </td>
 
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3.5">
                         <div className="font-mono font-semibold text-foreground">
                           {l.actorEmail}
                         </div>
                         {l.actorName ? (
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-xs font-medium text-muted-foreground">
                             {l.actorName}
                           </div>
                         ) : null}
                       </td>
 
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3.5">
                         <div className="flex items-center gap-1.5">
                           <CategoryBadge category={l.category} />
                           {l.status === "failed" ? (
@@ -671,21 +671,21 @@ export default function AccountsAndAuditLogsPage() {
                         </div>
                       </td>
 
-                      <td className="max-w-md px-4 py-3">
-                        <p className="font-medium text-foreground">
+                      <td className="max-w-md px-4 py-3.5">
+                        <p className="font-semibold text-foreground">
                           {l.summary}
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                        <p className="mt-0.5 font-mono text-xs font-medium text-muted-foreground">
                           {l.action}
                           {l.reason ? ` · Reason: ${l.reason}` : ""}
                         </p>
                       </td>
 
-                      <td className="px-4 py-3 font-mono text-[11px]">
+                      <td className="px-4 py-3.5 font-mono text-xs font-medium">
                         {l.targetId || l.targetType}
                       </td>
 
-                      <td className="px-4 py-3 font-mono text-[11px] text-muted-foreground">
+                      <td className="px-4 py-3.5 font-mono text-xs font-medium text-muted-foreground">
                         {l.ipAddress || "—"}
                       </td>
                     </tr>

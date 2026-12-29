@@ -119,16 +119,16 @@ function NumberGovernanceForm({
     <section className="rounded-xl border border-border bg-muted/20 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+          <h3 className="text-[13px] font-bold uppercase tracking-wider text-foreground">
             Governance, Routing & Call Forwarding
           </h3>
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
             Update usage status, lock against accidental release, link 10DLC
             campaign / profile, or configure voice forwarding.
           </p>
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-amber-600/35 bg-amber-500/12 px-3.5 py-2 text-[13px] font-semibold text-amber-900 dark:text-amber-200">
           <input
             type="checkbox"
             checked={doNotRelease}
@@ -371,8 +371,8 @@ export function NumberDetailSheet({
 
           {row ? (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3">
-                <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">
+              <div className="rounded-xl border border-emerald-600/25 bg-emerald-500/8 p-3.5">
+                <div className="flex items-center justify-between text-xs font-bold uppercase text-emerald-800 dark:text-emerald-300">
                   <span>Last Inbound SMS</span>
                   <span>
                     {row.lastInbound?.at
@@ -380,25 +380,25 @@ export function NumberDetailSheet({
                       : "Never"}
                   </span>
                 </div>
-                <p className="mt-1 text-xs font-medium">
+                <p className="mt-1 text-[13.5px] font-semibold">
                   {row.lastInbound?.at
                     ? formatDateTime(row.lastInbound.at)
                     : "No inbound recorded"}
                 </p>
                 {row.lastInbound?.from ? (
-                  <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                  <p className="mt-0.5 font-mono text-xs font-medium text-muted-foreground">
                     From: {formatPhoneDisplay(row.lastInbound.from)}
                   </p>
                 ) : null}
                 {row.lastInbound?.text ? (
-                  <p className="mt-1.5 line-clamp-2 rounded bg-card px-2 py-1 text-xs">
+                  <p className="mt-2 line-clamp-2 rounded-lg border border-border/60 bg-card px-2.5 py-1.5 text-[13px]">
                     “{row.lastInbound.text}”
                   </p>
                 ) : null}
               </div>
 
-              <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 p-3">
-                <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-sky-700 dark:text-sky-300">
+              <div className="rounded-xl border border-sky-600/25 bg-sky-500/8 p-3.5">
+                <div className="flex items-center justify-between text-xs font-bold uppercase text-sky-900 dark:text-sky-300">
                   <span>Last Outbound SMS</span>
                   <span>
                     {row.lastOutbound?.at
@@ -406,25 +406,25 @@ export function NumberDetailSheet({
                       : "Never"}
                   </span>
                 </div>
-                <p className="mt-1 text-xs font-medium">
+                <p className="mt-1 text-[13.5px] font-semibold">
                   {row.lastOutbound?.at
                     ? formatDateTime(row.lastOutbound.at)
                     : "No outbound recorded"}
                 </p>
                 {row.lastOutbound?.to ? (
-                  <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                  <p className="mt-0.5 font-mono text-xs font-medium text-muted-foreground">
                     To: {formatPhoneDisplay(row.lastOutbound.to)}
                   </p>
                 ) : null}
                 {row.lastOutbound?.text ? (
-                  <p className="mt-1.5 line-clamp-2 rounded bg-card px-2 py-1 text-xs">
+                  <p className="mt-2 line-clamp-2 rounded-lg border border-border/60 bg-card px-2.5 py-1.5 text-[13px]">
                     “{row.lastOutbound.text}”
                   </p>
                 ) : null}
               </div>
 
-              <div className="rounded-xl border border-violet-500/25 bg-violet-500/5 p-3">
-                <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-violet-700 dark:text-violet-300">
+              <div className="rounded-xl border border-violet-600/25 bg-violet-500/8 p-3.5">
+                <div className="flex items-center justify-between text-xs font-bold uppercase text-violet-900 dark:text-violet-300">
                   <span>Voice & Forwarding</span>
                   <span>
                     {row.lastVoice?.at
@@ -432,12 +432,12 @@ export function NumberDetailSheet({
                       : "No calls"}
                   </span>
                 </div>
-                <p className="mt-1 text-xs font-medium">
+                <p className="mt-1 text-[13.5px] font-semibold">
                   {row.voiceForwardingEnabled && row.voiceForwardsTo
                     ? `Forwards → ${formatPhoneDisplay(row.voiceForwardsTo)}`
                     : "Call forwarding disabled"}
                 </p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                <p className="mt-0.5 text-xs font-medium text-muted-foreground">
                   Last call:{" "}
                   {row.lastVoice?.at
                     ? formatDateTime(row.lastVoice.at)
@@ -518,16 +518,16 @@ export function NumberDetailSheet({
                     {filteredMessages.map((m) => (
                       <div
                         key={m.messageUuid}
-                        className="rounded-xl border border-border bg-card p-3 text-xs"
+                        className="rounded-xl border border-border bg-card p-3.5 text-sm"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <DirectionBadge direction={m.direction} />
                             <DeliveryStatusBadge status={m.deliveryStatus} />
-                            <span className="font-medium">
+                            <span className="font-semibold">
                               {formatDateTime(m.sentAt)}
                             </span>
-                            <span className="text-muted-foreground">
+                            <span className="text-xs font-medium text-muted-foreground">
                               ({formatRelativeAge(m.sentAt)})
                             </span>
                           </div>
@@ -539,13 +539,13 @@ export function NumberDetailSheet({
                             Inspect JSON
                           </Button>
                         </div>
-                        <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                        <p className="mt-1.5 font-mono text-xs font-medium text-muted-foreground">
                           From: {formatPhoneDisplay(m.from)} → To:{" "}
                           {formatPhoneDisplay(m.to)}
                           {m.carrier ? ` · ${m.carrier}` : ""}
                           {` · ${m.parts} seg · ${formatUsd(m.cost, 4)}`}
                         </p>
-                        <div className="mt-2 rounded-lg bg-muted/40 px-3 py-2">
+                        <div className="mt-2 rounded-lg bg-muted/50 px-3.5 py-2.5 text-sm">
                           {m.text ? (
                             <p className="whitespace-pre-wrap break-words text-foreground">
                               {m.text}

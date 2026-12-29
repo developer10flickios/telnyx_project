@@ -194,10 +194,10 @@ function CampaignsContent() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">
+          <h1 className="text-2xl font-bold tracking-tight">
             10DLC Campaigns & Slot Capacity
           </h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-1 text-sm font-medium text-muted-foreground">
             All US carrier 10DLC Campaign IDs, 49-number slot limits, Used vs
             Available capacity, and assigned phone numbers.
           </p>
@@ -323,8 +323,8 @@ function CampaignsContent() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-[1050px] w-full text-left text-xs">
-                <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+              <table className="min-w-[1080px] w-full text-left text-sm">
+                <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                   <tr>
                     <th className="px-4 py-2.5 font-medium">
                       Campaign Name & ID
@@ -361,12 +361,12 @@ function CampaignsContent() {
                         onClick={() => setDrawerCamp(c)}
                         className="cursor-pointer hover:bg-accent/45"
                       >
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           <div className="font-semibold text-foreground">
                             {c.campaignName}
                           </div>
                           <div
-                            className="mt-1 inline-flex items-center gap-1.5 font-mono text-[11px] text-primary"
+                            className="mt-1 inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-primary"
                             onClick={(e) => {
                               e.stopPropagation();
                               void copyId(c.campaignId);
@@ -374,20 +374,20 @@ function CampaignsContent() {
                           >
                             <span>{c.campaignId}</span>
                             {copiedId === c.campaignId ? (
-                              <Check className="h-3 w-3 text-emerald-500" />
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
                             ) : (
-                              <Copy className="h-3 w-3 opacity-70" />
+                              <Copy className="h-3.5 w-3.5 opacity-80" />
                             )}
                           </div>
                         </td>
 
-                        <td className="px-4 py-3">
-                          <div className="font-medium">
+                        <td className="px-4 py-3.5">
+                          <div className="font-semibold">
                             {c.brandName ||
                               c.businessDetails?.companyName ||
                               "—"}
                           </div>
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-xs font-medium text-muted-foreground">
                             {c.usecase || "10DLC Standard"}
                             {c.tcrCampaignId ? ` · TCR: ${c.tcrCampaignId}` : ""}
                           </div>
@@ -410,14 +410,14 @@ function CampaignsContent() {
                           </Badge>
                         </td>
 
-                        <td className="px-4 py-3">
-                          <div className="mb-1 flex items-center justify-between font-mono text-[11px]">
+                        <td className="px-4 py-3.5">
+                          <div className="mb-1.5 flex items-center justify-between font-mono text-xs font-semibold">
                             <span>
                               {c.assignedCount} / {c.maxCapacity} used
                             </span>
                             <span>{pct}%</span>
                           </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
                             <div
                               className={`h-full rounded-full ${barTone}`}
                               style={{ width: `${pct}%` }}

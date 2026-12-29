@@ -22,31 +22,33 @@ export function KpiStatCard({
   onClick?: () => void;
 }) {
   const iconTone: Record<string, string> = {
-    default: "bg-primary/10 text-primary",
-    success:
-      "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
-    warning: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-    danger: "bg-rose-500/12 text-rose-600 dark:text-rose-400",
-    info: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
-    purple: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
+    default: "bg-blue-600/10 text-blue-700 dark:text-blue-300",
+    success: "bg-emerald-500/14 text-emerald-700 dark:text-emerald-300",
+    warning: "bg-amber-500/16 text-amber-800 dark:text-amber-300",
+    danger: "bg-rose-500/14 text-rose-700 dark:text-rose-300",
+    info: "bg-sky-500/14 text-sky-800 dark:text-sky-300",
+    purple: "bg-violet-500/14 text-violet-800 dark:text-violet-300",
   };
 
   return (
     <Card
       onClick={onClick}
       className={cn(
-        "p-4 transition-all",
-        onClick && "cursor-pointer hover:border-primary/40 hover:shadow-sm"
+        "p-4 sm:p-5 transition-all",
+        onClick &&
+          "cursor-pointer hover:border-primary/50 hover:shadow-md"
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+          <p className="text-[13px] font-semibold text-muted-foreground">
+            {label}
+          </p>
+          <p className="mt-1.5 text-2xl sm:text-[26px] font-bold tracking-tight tabular-nums text-foreground">
             {value}
           </p>
           {sublabel ? (
-            <p className="mt-1 truncate text-xs text-muted-foreground">
+            <p className="mt-1.5 truncate text-[12.5px] font-medium text-muted-foreground">
               {sublabel}
             </p>
           ) : null}
@@ -54,11 +56,11 @@ export function KpiStatCard({
         {Icon ? (
           <div
             className={cn(
-              "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
               iconTone[tone]
             )}
           >
-            <Icon className="h-4 w-4" />
+            <Icon className="h-5 w-5" />
           </div>
         ) : null}
       </div>
@@ -93,7 +95,7 @@ export function UsageStatusBadge({
 export function ProtectedBadge() {
   return (
     <Badge variant="warning" title="Protected — Locked from accidental release">
-      <Lock className="h-3 w-3" />
+      <Lock className="h-3.5 w-3.5" />
       Protected
     </Badge>
   );

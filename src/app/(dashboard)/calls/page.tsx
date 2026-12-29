@@ -106,10 +106,10 @@ export default function VoiceCallsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">
+          <h1 className="text-2xl font-bold tracking-tight">
             Voice & Call Logs
           </h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-1 text-sm font-medium text-muted-foreground">
             Inbound & outbound voice CDRs (`sip-trunking` & `call-control`),
             call durations, costs, and Call Forwarding configuration directory.
           </p>
@@ -385,8 +385,8 @@ export default function VoiceCallsPage() {
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="min-w-[1000px] w-full text-left text-xs">
-                    <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                  <table className="min-w-[1040px] w-full text-left text-sm">
+                    <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                       <tr>
                         <th className="px-4 py-2.5 font-medium">Started At</th>
                         <th className="px-4 py-2.5 font-medium">Direction</th>
@@ -450,8 +450,8 @@ export default function VoiceCallsPage() {
                 </CardDescription>
               </CardHeader>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                     <tr>
                       <th className="px-4 py-2.5 font-medium">Telnyx Number</th>
                       <th className="px-4 py-2.5 font-medium">

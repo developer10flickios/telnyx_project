@@ -337,10 +337,10 @@ function PhoneNumbersContent() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">
+          <h1 className="text-2xl font-bold tracking-tight">
             Active Phone Numbers
           </h1>
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-1 text-sm font-medium text-muted-foreground">
             Track Used vs Available vs Idle numbers, Campaign IDs, message
             counts, last used timestamps, voice forwarding, and safe release.
           </p>
@@ -393,9 +393,9 @@ function PhoneNumbersContent() {
             key={t.id}
             type="button"
             onClick={() => setView(t.id)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+            className={`rounded-lg px-3.5 py-2 text-[13.5px] font-semibold transition cursor-pointer ${
               view === t.id
-                ? "bg-primary text-primary-foreground shadow-2xs"
+                ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground"
             }`}
           >
@@ -573,8 +573,8 @@ function PhoneNumbersContent() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                   <tr>
                     <th className="px-4 py-2.5 font-medium">Phone Number</th>
                     <th className="px-4 py-2.5 font-medium">Released At</th>
@@ -627,8 +627,8 @@ function PhoneNumbersContent() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-[1250px] w-full text-left text-xs">
-                <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+              <table className="min-w-[1300px] w-full text-left text-sm">
+                <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                   <tr>
                     <th className="px-3 py-2.5 w-8">
                       <input
@@ -697,12 +697,12 @@ function PhoneNumbersContent() {
                         />
                       </td>
 
-                      <td className="px-3 py-3">
-                        <div className="font-mono font-semibold text-foreground">
+                      <td className="px-3.5 py-3.5">
+                        <div className="font-mono text-[14.5px] font-semibold text-foreground">
                           {formatPhoneDisplay(r.phoneNumber)}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1">
-                          <span className="text-[11px] text-muted-foreground">
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-medium text-muted-foreground">
                             {r.phoneNumberType || "local"} ·{" "}
                             {formatUsd(r.monthlyCost ?? 1)}/mo
                           </span>
@@ -710,70 +710,70 @@ function PhoneNumbersContent() {
                         </div>
                       </td>
 
-                      <td className="px-3 py-3">
+                      <td className="px-3.5 py-3.5">
                         <UsageStatusBadge
                           status={r.usageStatus}
                           override={r.usageStatusOverride}
                         />
                       </td>
 
-                      <td className="max-w-[220px] px-3 py-3">
+                      <td className="max-w-[230px] px-3.5 py-3.5">
                         <div className="font-semibold text-foreground">
                           {r.product}
                         </div>
                         {r.assignedOwnerLabel ? (
-                          <div className="truncate text-[11px] text-foreground/80">
+                          <div className="truncate text-xs font-medium text-foreground/85">
                             {r.assignedOwnerLabel}
                           </div>
                         ) : null}
                         {r.purposeNote ? (
-                          <div className="truncate text-[11px] text-muted-foreground">
+                          <div className="truncate text-xs text-muted-foreground">
                             {r.purposeNote}
                           </div>
                         ) : null}
                         {r.voiceForwardingEnabled && r.voiceForwardsTo ? (
-                          <div className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] text-violet-600 dark:text-violet-400">
-                            <PhoneForwarded className="h-3 w-3" />
+                          <div className="mt-1 inline-flex items-center gap-1 font-mono text-xs font-semibold text-violet-700 dark:text-violet-300">
+                            <PhoneForwarded className="h-3.5 w-3.5" />
                             {formatPhoneDisplay(r.voiceForwardsTo)}
                           </div>
                         ) : null}
                       </td>
 
-                      <td className="max-w-[220px] px-3 py-3">
+                      <td className="max-w-[230px] px-3.5 py-3.5">
                         {r.campaignId ? (
-                          <div className="font-mono text-[11px] font-semibold text-primary">
+                          <div className="font-mono text-xs font-semibold text-primary">
                             {r.campaignId}
                           </div>
                         ) : (
-                          <span className="text-[11px] text-muted-foreground">
+                          <span className="text-xs font-medium text-muted-foreground">
                             No 10DLC Campaign
                           </span>
                         )}
-                        <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                        <div className="mt-0.5 truncate text-xs font-medium text-muted-foreground">
                           {r.profileName || "No Messaging Profile"}
                         </div>
                       </td>
 
-                      <td className="px-3 py-3 font-mono">
+                      <td className="px-3.5 py-3.5 font-mono text-[13.5px]">
                         <div>
-                          <span className="text-sky-600 dark:text-sky-400">
+                          <span className="font-semibold text-sky-700 dark:text-sky-300">
                             {r.outboundCountTotal} sent
                           </span>{" "}
                           ·{" "}
-                          <span className="text-emerald-600 dark:text-emerald-400">
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
                             {r.inboundCountTotal} in
                           </span>
                         </div>
-                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        <div className="mt-0.5 text-xs font-medium text-muted-foreground">
                           {r.callCountTotal} calls · {formatUsd(r.cost30d, 3)}
                         </div>
                       </td>
 
-                      <td className="px-3 py-3">
-                        <div className="font-semibold">
+                      <td className="px-3.5 py-3.5">
+                        <div className="font-semibold text-foreground">
                           {formatRelativeAge(r.lastUsedAt)}
                         </div>
-                        <div className="text-[11px] text-muted-foreground">
+                        <div className="text-xs font-medium text-muted-foreground">
                           {formatDateTime(r.lastUsedAt)}
                         </div>
                         {r.lastUsedChannel ? (
@@ -783,10 +783,10 @@ function PhoneNumbersContent() {
                         ) : null}
                       </td>
 
-                      <td className="max-w-[260px] px-3 py-3 text-[11px]">
+                      <td className="max-w-[270px] px-3.5 py-3.5 text-[13px]">
                         {r.lastInbound?.at ? (
                           <div className="truncate">
-                            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                            <span className="font-bold text-emerald-700 dark:text-emerald-300">
                               IN:
                             </span>{" "}
                             {r.lastInbound.text ||
@@ -794,8 +794,8 @@ function PhoneNumbersContent() {
                           </div>
                         ) : null}
                         {r.lastOutbound?.at ? (
-                          <div className="mt-0.5 truncate">
-                            <span className="font-semibold text-sky-600 dark:text-sky-400">
+                          <div className="mt-1 truncate">
+                            <span className="font-bold text-sky-700 dark:text-sky-300">
                               OUT:
                             </span>{" "}
                             {r.lastOutbound.text ||

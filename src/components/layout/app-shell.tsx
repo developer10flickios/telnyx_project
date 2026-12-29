@@ -143,13 +143,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     const raw = quickQuery.trim();
     if (!raw) return;
 
-    // UUID format => Message Inspector
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)) {
       setActiveMessageId(raw);
       return;
     }
 
-    // 10+ digits => Phone Number Drawer
     const digitsOnly = raw.replace(/\D/g, "");
     if (digitsOnly.length >= 10 && digitsOnly.length <= 15) {
       const e164 = toE164(raw);
@@ -159,7 +157,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       }
     }
 
-    // Otherwise jump to campaigns or phone numbers search
     if (raw.toUpperCase().startsWith("C") && raw.length <= 24) {
       router.push(`/campaigns?q=${encodeURIComponent(raw)}`);
     } else {
@@ -170,21 +167,21 @@ export function AppShell({ children }: { children: ReactNode }) {
   const renderSidebarContent = (isMobile = false) => (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       {/* Brand */}
-      <div className="flex h-14 items-center justify-between border-b border-sidebar-border px-4">
+      <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
         <Link
           href="/dashboard"
           onClick={() => isMobile && setMobileOpen(false)}
-          className="flex items-center gap-2.5 overflow-hidden"
+          className="flex items-center gap-3 overflow-hidden"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-            <Radio className="h-4 w-4" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
+            <Radio className="h-5 w-5" />
           </div>
           {(!collapsed || isMobile) && (
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold tracking-tight">
+              <p className="truncate text-[15px] font-bold tracking-tight text-foreground">
                 Convoia Telnyx
               </p>
-              <p className="truncate text-[11px] text-muted-foreground">
+              <p className="truncate text-xs font-medium text-muted-foreground">
                 Unified Control Center
               </p>
             </div>
@@ -194,16 +191,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="rounded-md p-1 text-muted-foreground hover:bg-accent"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         ) : (
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
             aria-label="Toggle sidebar"
-            className="hidden rounded-md p-1 text-muted-foreground hover:bg-accent lg:inline-flex cursor-pointer"
+            className="hidden rounded-lg p-1.5 text-muted-foreground hover:bg-accent lg:inline-flex cursor-pointer"
           >
             {collapsed ? (
               <ChevronRight className="h-4 w-4" />
@@ -215,11 +212,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav className="flex-1 space-y-6 overflow-y-auto px-3.5 py-5">
         {NAV_SECTIONS.map((section) => (
           <div key={section.label}>
             {(!collapsed || isMobile) && (
-              <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="mb-2 px-2.5 text-[11.5px] font-bold uppercase tracking-wider text-muted-foreground">
                 {section.label}
               </p>
             )}
@@ -236,14 +233,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                       title={collapsed && !isMobile ? item.title : undefined}
                       onClick={() => isMobile && setMobileOpen(false)}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] transition-colors",
                         active
-                          ? "bg-primary/10 text-primary"
-                          : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                          ? "bg-primary text-primary-foreground font-semibold shadow-xs"
+                          : "font-medium text-foreground/80 hover:bg-sidebar-accent hover:text-foreground",
                         collapsed && !isMobile && "justify-center px-2"
                       )}
                     >
-                      <Icon className="h-4 w-4 shrink-0" />
+                      <Icon className="h-[18px] w-[18px] shrink-0" />
                       {(!collapsed || isMobile) && (
                         <span className="truncate">{item.title}</span>
                       )}
@@ -257,19 +254,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
 
       {/* Footer User */}
-      <div className="border-t border-sidebar-border p-3">
+      <div className="border-t border-sidebar-border p-3.5">
         <div
           className={cn(
-            "flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-2.5 py-2",
+            "flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/60 px-3 py-2.5",
             collapsed && !isMobile && "flex-col px-1.5"
           )}
         >
           {(!collapsed || isMobile) && (
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-foreground">
+              <p className="truncate text-[13.5px] font-bold text-foreground">
                 {session?.user?.name || "Platform Admin"}
               </p>
-              <p className="truncate text-[11px] text-muted-foreground">
+              <p className="truncate font-mono text-xs font-medium text-muted-foreground">
                 {session?.user?.email || "admin@convoia.com"}
               </p>
             </div>
@@ -278,7 +275,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             type="button"
             title="Sign out"
             onClick={() => void signOut({ callbackUrl: "/login" })}
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-rose-600 cursor-pointer"
+            className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-rose-600 cursor-pointer"
           >
             <LogOut className="h-4 w-4" />
           </button>
@@ -299,7 +296,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <aside
           className={cn(
             "sticky top-0 hidden h-screen shrink-0 border-r border-sidebar-border transition-all duration-200 lg:block",
-            collapsed ? "w-16" : "w-64"
+            collapsed ? "w-[72px]" : "w-[272px]"
           )}
         >
           {renderSidebarContent(false)}
@@ -308,11 +305,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Mobile Drawer */}
         {mobileOpen && (
           <div
-            className="fixed inset-0 z-50 flex bg-black/40 lg:hidden"
+            className="fixed inset-0 z-50 flex bg-slate-950/45 lg:hidden"
             onClick={() => setMobileOpen(false)}
           >
             <div
-              className="h-full w-64 shadow-xl"
+              className="h-full w-[272px] shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
               {renderSidebarContent(true)}
@@ -323,34 +320,34 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Main Column */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Top Header */}
-          <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-card/90 px-4 backdrop-blur sm:px-6">
+          <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur sm:px-6">
             <div className="flex flex-1 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="rounded-lg border border-border p-1.5 text-muted-foreground hover:bg-accent lg:hidden"
+                className="rounded-lg border border-border p-2 text-foreground hover:bg-accent lg:hidden"
                 aria-label="Open navigation"
               >
-                <Menu className="h-4 w-4" />
+                <Menu className="h-5 w-5" />
               </button>
 
               <form
                 onSubmit={handleGlobalLookup}
-                className="relative w-full max-w-md"
+                className="relative w-full max-w-lg"
               >
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={quickQuery}
                   onChange={(e) => setQuickQuery(e.target.value)}
                   placeholder="Quick inspect: paste +1 Phone Number, Message UUID, or Campaign ID…"
-                  className="h-8 pl-8 text-xs"
+                  className="h-10 pl-10 text-sm"
                 />
               </form>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               {syncStatusQ.data?.lastFullSyncAt ? (
-                <span className="hidden text-xs text-muted-foreground md:inline">
+                <span className="hidden text-[13px] font-medium text-muted-foreground md:inline">
                   Synced {formatRelativeAge(syncStatusQ.data.lastFullSyncAt)}
                 </span>
               ) : null}
@@ -364,7 +361,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <RefreshCw
                   className={cn(
-                    "h-3.5 w-3.5",
+                    "h-4 w-4",
                     (syncMut.isPending || syncStatusQ.data?.syncInProgress) &&
                       "animate-spin"
                   )}
@@ -378,7 +375,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
                 aria-label="Toggle theme"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-input bg-card text-foreground hover:bg-accent cursor-pointer"
               >
                 {theme === "dark" ? (
                   <Sun className="h-4 w-4" />
@@ -390,7 +387,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </header>
 
           {/* Page Content */}
-          <main className="mx-auto w-full max-w-[1600px] flex-1 p-4 sm:p-6">
+          <main className="mx-auto w-full max-w-[1640px] flex-1 p-5 sm:p-7">
             {children}
           </main>
         </div>

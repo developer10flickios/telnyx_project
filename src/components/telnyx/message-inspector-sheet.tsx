@@ -69,13 +69,13 @@ export function MessageInspectorSheet({
       ) : q.data ? (
         <div className="space-y-5 text-sm">
           {q.data.note ? (
-            <div className="rounded-lg border border-sky-500/25 bg-sky-500/10 px-3.5 py-2.5 text-xs text-sky-800 dark:text-sky-200">
+            <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-[13.5px] font-medium text-sky-900 dark:text-sky-200">
               {q.data.note}
             </div>
           ) : null}
 
           {archived ? (
-            <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
+            <div className="rounded-xl border border-border bg-muted/35 p-4 space-y-3.5">
               <div className="flex flex-wrap items-center gap-2">
                 <DirectionBadge direction={archived.direction} />
                 <DeliveryStatusBadge status={archived.deliveryStatus} />
@@ -90,26 +90,26 @@ export function MessageInspectorSheet({
                 </Badge>
               </div>
 
-              <dl className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
+              <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="text-muted-foreground">From</dt>
-                  <dd className="mt-0.5 font-mono font-medium">
+                  <dt className="text-xs font-semibold text-muted-foreground">From</dt>
+                  <dd className="mt-0.5 font-mono font-semibold text-foreground">
                     {formatPhoneDisplay(archived.from)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">To</dt>
-                  <dd className="mt-0.5 font-mono font-medium">
+                  <dt className="text-xs font-semibold text-muted-foreground">To</dt>
+                  <dd className="mt-0.5 font-mono font-semibold text-foreground">
                     {formatPhoneDisplay(archived.to)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Sent / Received At</dt>
-                  <dd className="mt-0.5">{formatDateTime(archived.sentAt)}</dd>
+                  <dt className="text-xs font-semibold text-muted-foreground">Sent / Received At</dt>
+                  <dd className="mt-0.5 font-medium">{formatDateTime(archived.sentAt)}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Carrier / Encoding</dt>
-                  <dd className="mt-0.5">
+                  <dt className="text-xs font-semibold text-muted-foreground">Carrier / Encoding</dt>
+                  <dd className="mt-0.5 font-medium">
                     {[archived.carrier, archived.encoding]
                       .filter(Boolean)
                       .join(" · ") || "—"}
@@ -117,8 +117,8 @@ export function MessageInspectorSheet({
                 </div>
                 {archived.messagingProfileId ? (
                   <div className="sm:col-span-2">
-                    <dt className="text-muted-foreground">Messaging Profile ID</dt>
-                    <dd className="mt-0.5 font-mono text-[11px]">
+                    <dt className="text-xs font-semibold text-muted-foreground">Messaging Profile ID</dt>
+                    <dd className="mt-0.5 font-mono text-[13px] font-medium">
                       {archived.messagingProfileId}
                     </dd>
                   </div>
@@ -137,10 +137,10 @@ export function MessageInspectorSheet({
               </dl>
 
               <div>
-                <p className="mb-1 text-xs font-medium text-muted-foreground">
+                <p className="mb-1.5 text-xs font-semibold text-muted-foreground">
                   Message Text Body
                 </p>
-                <div className="rounded-lg border border-border bg-card p-3 text-xs">
+                <div className="rounded-lg border border-border bg-card p-3.5 text-sm">
                   {archived.text ? (
                     <p className="whitespace-pre-wrap break-words">
                       {archived.text}
