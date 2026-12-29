@@ -66,6 +66,12 @@ function NumberGovernanceForm({
   const [voiceForwardsTo, setVoiceForwardsTo] = useState(
     row?.voiceForwardsTo ?? ""
   );
+  const [cnamEnabled, setCnamEnabled] = useState(
+    Boolean(row?.cnamListingEnabled)
+  );
+  const [cnamDetails, setCnamDetails] = useState(
+    row?.cnamListingDetails ?? ""
+  );
 
   const saveMut = useMutation({
     mutationFn: async () => {
@@ -92,6 +98,8 @@ function NumberGovernanceForm({
             campaignId: campaignId || null,
             voiceForwardingEnabled: voiceEnabled,
             voiceForwardsTo: voiceForwardsTo.trim() || null,
+            cnamListingEnabled: cnamEnabled,
+            cnamListingDetails: cnamDetails.trim() || null,
           }),
         }
       );
@@ -108,6 +116,7 @@ function NumberGovernanceForm({
         }),
         queryClient.invalidateQueries({ queryKey: ["telnyx", "campaigns"] }),
         queryClient.invalidateQueries({ queryKey: ["telnyx", "overview"] }),
+        queryClient.invalidateQueries({ queryKey: ["telnyx", "billing"] }),
       ]);
     },
     onError: (err: any) => {
@@ -239,6 +248,25 @@ function NumberGovernanceForm({
             placeholder="vip, chat-prod, support"
           />
         </div>
+
+        <div>
+          <Label className="flex items-center justify-between">
+            <span>CNAM Caller ID ($0.40/mo)</span>
+            <input
+              type="checkbox"
+              checked={cnamEnabled}
+              onChange={(e) => setCnamEnabled(e.target.checked)}
+              title="Enable outbound Caller ID Name listing ($0.40/mo)"
+            />
+          </Label>
+          <Input
+            value={cnamDetails}
+            disabled={!cnamEnabled}
+            maxLength={15}
+            onChange={(e) => setCnamDetails(e.target.value)}
+            placeholder="CONVOIA AI (max 15 chars)"
+          />
+        </div>
       </div>
 
       {row?.webhookUrl ? (
@@ -321,7 +349,7 @@ export function NumberDetailSheet({
   }, [messages, smsDir]);
 
   const formKey = row
-    ? `${row.phoneDigits}:${row.usageStatusOverride ?? "auto"}:${row.doNotRelease}:${row.messagingProfileId ?? ""}:${row.campaignId ?? ""}:${row.voiceForwardsTo ?? ""}:${row.assignedOwnerLabel ?? ""}:${row.purposeNote ?? ""}`
+    ? `${row.phoneDigits}:${row.usageStatusOverride ?? "auto"}:${row.doNotRelease}:${row.messagingProfileId ?? ""}:${row.campaignId ?? ""}:${row.voiceForwardsTo ?? ""}:${row.cnamListingEnabled}:${row.cnamListingDetails ?? ""}:${row.assignedOwnerLabel ?? ""}:${row.purposeNote ?? ""}`
     : phoneNumber ?? "empty";
 
   return (
@@ -360,7 +388,18 @@ export function NumberDetailSheet({
                 <Badge variant="purple">Campaign: {row.campaignId}</Badge>
               ) : null}
               <Badge variant="outline">
-                Rent: {formatUsd(row.monthlyCost ?? 1)}/mo
+                Fixed MRC: {formatUsd(row.monthlyCost ?? 1)}/mo (DID{" "}
+                {formatUsd(row.costBreakdown?.baseDidMrc ?? 1)}
+                {(row.costBreakdown?.smsMrc ?? 0) > 0
+                  ? ` + SMS ${formatUsd(row.costBreakdown.smsMrc)}`
+                  : ""}
+                {(row.costBreakdown?.callForwardingMrc ?? 0) > 0
+                  ? ` + CF ${formatUsd(row.costBreakdown.callForwardingMrc)}`
+                  : ""}
+                {(row.costBreakdown?.cnamMrc ?? 0) > 0
+                  ? ` + CNAM ${formatUsd(row.costBreakdown.cnamMrc)}`
+                  : ""}
+                )
               </Badge>
               <Badge variant="secondary">
                 30d Usage: {row.outboundCount30d} out · {row.inboundCount30d} in ·{" "}

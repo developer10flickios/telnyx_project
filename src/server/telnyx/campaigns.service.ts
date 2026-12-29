@@ -23,6 +23,7 @@ export async function listCampaignsOverview(): Promise<{
     totalMaxSlots: number;
     totalUsedSlots: number;
     totalAvailableSlots: number;
+    totalMonthlyFee: number;
   };
   campaigns: TelnyxCampaignRow[];
 }> {
@@ -70,6 +71,7 @@ export async function listCampaignsOverview(): Promise<{
   let totalMaxSlots = 0;
   let totalUsedSlots = 0;
   let totalAvailableSlots = 0;
+  let totalMonthlyFee = 0;
 
   const campaigns: TelnyxCampaignRow[] = campaignDocs.map((c) => {
     const mergedNumbers = [
@@ -93,7 +95,17 @@ export async function listCampaignsOverview(): Promise<{
       statusUpper === "APPROVED";
     const canOrderNow = isActive && availableCount > 0;
 
-    if (isActive) activeCampaigns += 1;
+    const effectiveFee =
+      typeof c.monthlyFee === "number" && Number.isFinite(c.monthlyFee)
+        ? c.monthlyFee
+        : isActive
+          ? 10.0
+          : 0;
+
+    if (isActive) {
+      activeCampaigns += 1;
+      totalMonthlyFee += effectiveFee;
+    }
     if (canOrderNow) orderableCampaigns += 1;
     totalMaxSlots += maxCapacity;
     totalUsedSlots += assignedCount;
@@ -115,7 +127,10 @@ export async function listCampaignsOverview(): Promise<{
       canOrderNow,
       assignedNumbers: mergedNumbers,
       productBreakdown: productBreakdownByCampaign.get(c.campaignId) ?? {},
-      monthlyFee: c.monthlyFee ?? null,
+      monthlyFee: effectiveFee,
+      billedDate: c.billedDate ? new Date(c.billedDate).toISOString() : null,
+      nextRenewalDate: c.nextRenewalDate ?? null,
+      autoRenewal: c.autoRenewal !== false,
       source: c.source ?? "telnyx_live",
       businessDetails: c.businessDetails ?? null,
       registeredBy: c.registeredBy ?? null,
@@ -139,6 +154,7 @@ export async function listCampaignsOverview(): Promise<{
       totalMaxSlots,
       totalUsedSlots,
       totalAvailableSlots,
+      totalMonthlyFee: Number(totalMonthlyFee.toFixed(2)),
     },
     campaigns,
   };

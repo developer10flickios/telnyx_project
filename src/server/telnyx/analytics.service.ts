@@ -149,9 +149,10 @@ export async function getOverviewDashboard(params?: {
   await connectToDatabase();
   const window = resolveDateWindow(params);
 
-  const [balance, inventory, campaigns, syncStatus, msgAgg, callAgg] =
+  const [balance, autoRecharge, inventory, campaigns, syncStatus, msgAgg, callAgg] =
     await Promise.all([
       telnyxClient.getBalance(),
+      telnyxClient.getAutoRechargePrefs(),
       listPhoneNumbersInventory(),
       listCampaignsOverview(),
       getSyncStatus(),
@@ -338,6 +339,7 @@ export async function getOverviewDashboard(params?: {
       outbound30d: number;
       inbound30d: number;
       calls30d: number;
+      fixedMrc: number;
       cost30d: number;
     }
   >();
@@ -352,6 +354,7 @@ export async function getOverviewDashboard(params?: {
       outbound30d: 0,
       inbound30d: 0,
       calls30d: 0,
+      fixedMrc: 0,
       cost30d: 0,
     };
     cur.totalNumbers += 1;
@@ -361,6 +364,7 @@ export async function getOverviewDashboard(params?: {
     cur.outbound30d += n.outboundCount30d;
     cur.inbound30d += n.inboundCount30d;
     cur.calls30d += n.callCount30d;
+    cur.fixedMrc = Number((cur.fixedMrc + (n.monthlyCost ?? 1.0)).toFixed(2));
     cur.cost30d = Number((cur.cost30d + n.cost30d).toFixed(4));
     productRowsMap.set(n.product, cur);
   }
@@ -418,6 +422,44 @@ export async function getOverviewDashboard(params?: {
     });
   }
 
+  if (autoRecharge && !autoRecharge.enabled) {
+    alerts.push({
+      id: "auto-recharge-off",
+      severity: "danger",
+      title: "Telnyx Auto-Recharge is currently disabled",
+      description:
+        "If prepaid balance hits $0.00, outbound SMS and voice calls will stop. Review Pricing & Billing Flow.",
+      href: "/billing",
+    });
+  } else if (
+    balance &&
+    autoRecharge &&
+    balance.balance <= autoRecharge.thresholdAmount + 5
+  ) {
+    alerts.push({
+      id: "low-wallet-balance",
+      severity: "warn",
+      title: `Prepaid balance ($${balance.balance.toFixed(2)}) is near $${autoRecharge.thresholdAmount.toFixed(2)} auto-recharge trigger`,
+      description: `Telnyx automatically charges +$${autoRecharge.rechargeAmount.toFixed(2)} below $${autoRecharge.thresholdAmount.toFixed(2)}. Open Pricing & Billing Flow for full ledger.`,
+      href: "/billing",
+    });
+  }
+
+  const unusedCnamCount = inventory.rows.filter(
+    (n) =>
+      (n.cnamListingEnabled || n.costBreakdown.cnamMrc > 0) &&
+      n.callCount30d === 0
+  ).length;
+  if (unusedCnamCount > 0) {
+    alerts.push({
+      id: "wasted-cnam-mrc",
+      severity: "info",
+      title: `${unusedCnamCount} phone number(s) paying $0.40/mo CNAM Caller ID with 0 voice calls`,
+      description: `Save ~$${(unusedCnamCount * 0.4).toFixed(2)}/mo in the Pricing & Cost Optimizer.`,
+      href: "/billing#optimizer",
+    });
+  }
+
   return {
     range: {
       preset: window.preset,
@@ -426,6 +468,13 @@ export async function getOverviewDashboard(params?: {
       grain: window.grain,
     },
     balance,
+    autoRecharge,
+    fixedMonthlyRecurringTotal: Number(
+      (
+        inventory.summary.estimatedMonthlyCost +
+        campaigns.summary.totalMonthlyFee
+      ).toFixed(2)
+    ),
     numbersSummary: inventory.summary,
     campaignsSummary: campaigns.summary,
     smsSummary: {

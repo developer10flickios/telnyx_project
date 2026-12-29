@@ -5,6 +5,7 @@ Standalone **Next.js 16 (App Router) + TypeScript** operational control center t
 ## Features
 
 - **Overview Dashboard (`/dashboard`)**: Account balance, Total / Used / Available / Idle 30d+ numbers, 10DLC 49-slot capacity summary, outbound & inbound SMS volume, voice calls, trend charts, operational alerts, and per-product breakdown.
+- **Pricing, Billing & Cost Flow (`/billing`)**: End-to-end Prepaid Wallet & Auto-Recharge flow, 12-month cached Telnyx financial ledger (`/v2/charges_summary` + `/v2/charges_breakdown` + synchronous MDR/CDR usage reports), proportional 10DLC product cost attribution, effective unit rate card, ADMIN-gated official PDF Invoice downloads, and an actionable Cost Optimizer (disable unused CNAM/Call Forwarding & release idle numbers).
 - **Active Phone Numbers (`/phone-numbers`)**: Smart 3-tier status (`Used` / `Available` / `Idle 30d+`) + manual override, `Protected (Do Not Release)` lock, Campaign IDs, Messaging Profiles, Voice Forwarding, sent/received/call counts, last used timestamps & SMS previews, CSV export, **Search & Buy New Numbers**, and **Safe Number Release** with snapshot history.
 - **10DLC Campaigns (`/campaigns`)**: Live Telnyx 10DLC campaigns & brands auto-sync + local business registration, visual 49-slot capacity bars (`Used` vs `Available`), assigned phone numbers drawer, and link/unlink controls.
 - **SMS Analytics & Explorer (`/sms-analytics`)**: Multi-filter account-wide SMS explorer, carrier failure diagnostics, **Live Telnyx Message UUID Inspector**, and **Send Test SMS**.

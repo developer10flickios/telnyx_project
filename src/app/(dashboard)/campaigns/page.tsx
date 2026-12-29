@@ -23,6 +23,7 @@ import {
   downloadCsv,
   formatNumber,
   formatPhoneDisplay,
+  formatUsd,
 } from "@/lib/utils";
 import type { TelnyxCampaignRow, TelnyxNumberRow } from "@/types/telnyx";
 
@@ -220,6 +221,8 @@ function CampaignsContent() {
                   "Used Numbers",
                   "Max Capacity",
                   "Available Slots",
+                  "Monthly Fee (USD)",
+                  "Next Renewal Date",
                   "Can Order Now",
                   "Assigned Numbers",
                 ],
@@ -233,6 +236,8 @@ function CampaignsContent() {
                   c.assignedCount,
                   c.maxCapacity,
                   c.availableCount,
+                  (c.monthlyFee ?? 10).toFixed(2),
+                  c.nextRenewalDate ?? "",
                   c.canOrderNow ? "YES" : "NO",
                   c.assignedNumbers.join("; "),
                 ])
@@ -255,7 +260,7 @@ function CampaignsContent() {
           <KpiStatCard
             label="Total Campaigns"
             value={formatNumber(s.totalCampaigns)}
-            sublabel={`${s.activeCampaigns} active`}
+            sublabel={`${s.activeCampaigns} active · ${formatUsd(s.totalMonthlyFee ?? 0)}/mo`}
             icon={ShieldCheck}
           />
           <KpiStatCard
@@ -337,6 +342,9 @@ function CampaignsContent() {
                       Slot Capacity (Used / 49)
                     </th>
                     <th className="px-4 py-2.5 font-medium">Available</th>
+                    <th className="px-4 py-2.5 font-medium">
+                      Monthly Fee & Renewal
+                    </th>
                     <th className="px-4 py-2.5 font-medium">Products</th>
                     <th className="px-4 py-2.5 text-right font-medium">
                       Actions
@@ -440,6 +448,19 @@ function CampaignsContent() {
                         </td>
 
                         <td className="px-4 py-3">
+                          <div className="font-mono font-semibold text-foreground">
+                            {formatUsd(c.monthlyFee ?? 10)}/mo
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {c.nextRenewalDate
+                              ? `Renews ${c.nextRenewalDate}`
+                              : c.autoRenewal
+                                ? "Auto-renew ON"
+                                : "Manual renew"}
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-3">
                           <div className="flex flex-wrap gap-1">
                             {Object.entries(c.productBreakdown).length > 0 ? (
                               Object.entries(c.productBreakdown).map(
@@ -513,6 +534,15 @@ function CampaignsContent() {
                 <p className="mt-0.5 font-mono font-semibold">
                   {activeDrawerCampaign.assignedCount} used /{" "}
                   {activeDrawerCampaign.availableCount} free
+                </p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Monthly Recurring Fee</p>
+                <p className="mt-0.5 font-mono font-semibold">
+                  {formatUsd(activeDrawerCampaign.monthlyFee ?? 10)}/mo
+                  {activeDrawerCampaign.nextRenewalDate
+                    ? ` (renews ${activeDrawerCampaign.nextRenewalDate})`
+                    : ""}
                 </p>
               </div>
               {activeDrawerCampaign.businessDetails?.companyName ? (

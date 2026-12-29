@@ -248,6 +248,13 @@ function PhoneNumbersContent() {
       if (sortBy === "last_call_desc") {
         return ts(b.lastVoice?.at) - ts(a.lastVoice?.at);
       }
+      if (sortBy === "cost_desc") {
+        return (
+          (b.monthlyCost ?? 1) +
+          b.cost30d -
+          ((a.monthlyCost ?? 1) + a.cost30d)
+        );
+      }
       if (sortBy === "product") {
         return (
           a.product.localeCompare(b.product) ||
@@ -296,6 +303,8 @@ function PhoneNumbersContent() {
         "Messaging Profile",
         "Webhook URL",
         "Voice Forwarding To",
+        "CNAM Caller ID",
+        "Monthly Fixed MRC (USD)",
         "Sent SMS (Total)",
         "Received SMS (Total)",
         "Calls (Total)",
@@ -318,6 +327,8 @@ function PhoneNumbersContent() {
         r.profileName,
         r.webhookUrl,
         r.voiceForwardsTo,
+        r.cnamListingEnabled ? r.cnamListingDetails || "ENABLED" : "OFF",
+        (r.monthlyCost ?? 1).toFixed(2),
         r.outboundCountTotal,
         r.inboundCountTotal,
         r.callCountTotal,
@@ -527,6 +538,9 @@ function PhoneNumbersContent() {
                 <option value="last_outbound_desc">Last Outbound SMS</option>
                 <option value="last_inbound_desc">Last Inbound SMS</option>
                 <option value="last_call_desc">Last Voice Call</option>
+                <option value="cost_desc">
+                  Monthly Cost (MRC + 30d Usage)
+                </option>
                 <option value="product">Product (A–Z)</option>
                 <option value="number">Phone Number</option>
               </Select>
@@ -706,6 +720,12 @@ function PhoneNumbersContent() {
                             {r.phoneNumberType || "local"} ·{" "}
                             {formatUsd(r.monthlyCost ?? 1)}/mo
                           </span>
+                          {r.cnamListingEnabled ||
+                          (r.costBreakdown?.cnamMrc ?? 0) > 0 ? (
+                            <Badge variant="warning" className="px-1.5 py-0 text-[10.5px]">
+                              CNAM $0.40
+                            </Badge>
+                          ) : null}
                           {r.doNotRelease ? <ProtectedBadge /> : null}
                         </div>
                       </td>

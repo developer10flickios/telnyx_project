@@ -6,6 +6,7 @@ export type AuditCategory =
   | "campaigns"
   | "sms"
   | "profiles"
+  | "billing"
   | "sync"
   | "export"
   | "inspection"
@@ -45,6 +46,7 @@ const AuditLogSchema = new Schema<IAuditLog>(
         "campaigns",
         "sms",
         "profiles",
+        "billing",
         "sync",
         "export",
         "inspection",

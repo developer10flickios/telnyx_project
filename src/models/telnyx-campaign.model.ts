@@ -15,6 +15,9 @@ export interface ITelnyxCampaign {
   assignedCount: number;
   assignedNumbers: string[];
   monthlyFee: number | null;
+  billedDate: Date | null;
+  nextRenewalDate: string | null;
+  autoRenewal: boolean;
   source: "telnyx_live" | "local_registered" | "merged";
   businessDetails: {
     companyName?: string | null;
@@ -43,6 +46,9 @@ const TelnyxCampaignSchema = new Schema<ITelnyxCampaign>(
     assignedCount: { type: Number, default: 0 },
     assignedNumbers: { type: [String], default: [] },
     monthlyFee: { type: Number, default: null },
+    billedDate: { type: Date, default: null },
+    nextRenewalDate: { type: String, default: null },
+    autoRenewal: { type: Boolean, default: true },
     source: {
       type: String,
       enum: ["telnyx_live", "local_registered", "merged"],

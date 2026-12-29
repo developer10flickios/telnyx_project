@@ -92,6 +92,7 @@ function CategoryBadge({ category }: { category: string }) {
     numbers: "info",
     campaigns: "default",
     sms: "success",
+    billing: "success",
     sync: "warning",
     export: "warning",
     inspection: "secondary",
@@ -550,6 +551,9 @@ export default function AccountsAndAuditLogsPage() {
               <option value="auth">Logins & Sign-Outs</option>
               <option value="numbers">Phone Numbers (Buy/Edit/Release)</option>
               <option value="campaigns">10DLC Campaigns</option>
+              <option value="billing">
+                Billing, Invoices & Cost Optimizer
+              </option>
               <option value="sms">SMS & Test Sends</option>
               <option value="sync">Telnyx Sync & Hydration</option>
               <option value="export">CSV Exports</option>

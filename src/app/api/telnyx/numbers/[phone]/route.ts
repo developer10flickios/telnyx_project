@@ -69,6 +69,13 @@ export async function PATCH(
           : "forwarding_off"
       );
     }
+    if (body?.cnamListingEnabled !== undefined) {
+      flags.push(
+        body.cnamListingEnabled
+          ? `cnam_on(${body.cnamListingDetails || "enabled"})`
+          : "cnam_off"
+      );
+    }
     if (body?.campaignId !== undefined) {
       flags.push(`campaign=${body.campaignId || "none"}`);
     }

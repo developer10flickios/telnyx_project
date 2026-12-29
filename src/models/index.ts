@@ -7,3 +7,4 @@ export * from "./telnyx-call.model";
 export * from "./telnyx-webhook-event.model";
 export * from "./portal-settings.model";
 export * from "./audit-log.model";
+export * from "./telnyx-billing-month.model";

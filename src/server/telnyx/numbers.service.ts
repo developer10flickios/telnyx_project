@@ -10,6 +10,11 @@ import {
   TelnyxProfileModel,
 } from "@/models";
 import {
+  buildFallbackNumberCostBreakdown,
+  round2,
+  round4,
+} from "@/server/telnyx/billing-math";
+import {
   classifyProduct,
   isNumberProtected,
   resolveActivityBucket,
@@ -42,6 +47,7 @@ export async function listPhoneNumbersInventory(): Promise<{
     idle_30d: number;
     protected: number;
     voiceForwarding: number;
+    cnamEnabled: number;
     used_24h: number;
     used_7d: number;
     used_30d: number;
@@ -175,6 +181,7 @@ export async function listPhoneNumbersInventory(): Promise<{
   let idle_30d = 0;
   let protectedCount = 0;
   let voiceForwarding = 0;
+  let cnamEnabled = 0;
   let used_24h = 0;
   let used_7d = 0;
   let used_30d = 0;
@@ -231,6 +238,7 @@ export async function listPhoneNumbersInventory(): Promise<{
 
     if (locked) protectedCount += 1;
     if (doc.voiceForwardingEnabled && doc.voiceForwardsTo) voiceForwarding += 1;
+    if (doc.cnamListingEnabled) cnamEnabled += 1;
 
     if (activityBucket === "used_24h") used_24h += 1;
     else if (activityBucket === "used_7d") used_7d += 1;
@@ -238,11 +246,26 @@ export async function listPhoneNumbersInventory(): Promise<{
     else if (activityBucket === "idle_30d_plus") idle_30d_plus += 1;
     else never += 1;
 
+    const fallbackCb = buildFallbackNumberCostBreakdown({
+      monthlyCost: doc.monthlyCost,
+      phoneNumberType: doc.phoneNumberType,
+      messagingProfileId: doc.messagingProfileId,
+      voiceForwardingEnabled: doc.voiceForwardingEnabled,
+      voiceForwardsTo: doc.voiceForwardsTo,
+      cnamListingEnabled: doc.cnamListingEnabled,
+    });
+    const costBreakdown = doc.costBreakdown ?? fallbackCb;
+    const effectiveMonthlyMrc = round2(
+      costBreakdown.totalMrc > 0
+        ? costBreakdown.totalMrc
+        : Number(doc.monthlyCost ?? 1.0)
+    );
+
     byProduct[product] = (byProduct[product] || 0) + 1;
     if (doc.campaignId) {
       byCampaign[doc.campaignId] = (byCampaign[doc.campaignId] || 0) + 1;
     }
-    estimatedMonthlyCost += Number(doc.monthlyCost ?? 1.0);
+    estimatedMonthlyCost += effectiveMonthlyMrc;
 
     const ms = msgStatMap.get(doc.phoneDigits);
     const cs = callStatMap.get(doc.phoneDigits);
@@ -254,7 +277,8 @@ export async function listPhoneNumbersInventory(): Promise<{
       status: doc.status ?? null,
       phoneNumberType: doc.phoneNumberType ?? null,
       purchasedAt: doc.purchasedAt ? new Date(doc.purchasedAt).toISOString() : null,
-      monthlyCost: doc.monthlyCost ?? 1.0,
+      monthlyCost: effectiveMonthlyMrc,
+      costBreakdown,
       messagingProfileId: doc.messagingProfileId ?? null,
       profileName: doc.profileName ?? null,
       profileEnabled: doc.profileEnabled ?? null,
@@ -276,6 +300,8 @@ export async function listPhoneNumbersInventory(): Promise<{
       voiceForwardingEnabled: Boolean(doc.voiceForwardingEnabled),
       voiceForwardsTo: doc.voiceForwardsTo ?? null,
       voiceForwardingType: doc.voiceForwardingType ?? null,
+      cnamListingEnabled: Boolean(doc.cnamListingEnabled),
+      cnamListingDetails: doc.cnamListingDetails ?? null,
       connectionId: doc.connectionId ?? null,
       connectionName: doc.connectionName ?? null,
       telnyxTags: doc.telnyxTags ?? [],
@@ -314,6 +340,7 @@ export async function listPhoneNumbersInventory(): Promise<{
       idle_30d,
       protected: protectedCount,
       voiceForwarding,
+      cnamEnabled,
       used_24h,
       used_7d,
       used_30d,
@@ -568,6 +595,8 @@ export async function updatePhoneNumberConfiguration(
     campaignId?: string | null;
     voiceForwardingEnabled?: boolean;
     voiceForwardsTo?: string | null;
+    cnamListingEnabled?: boolean;
+    cnamListingDetails?: string | null;
   }
 ) {
   await connectToDatabase();
@@ -646,28 +675,53 @@ export async function updatePhoneNumberConfiguration(
     }
   }
 
-  // 2. Update Voice Call Forwarding on Telnyx if changed
+  // 2. Update Voice Call Forwarding / CNAM Listing on Telnyx if changed
   let nextVoiceEnabled = existing.voiceForwardingEnabled;
   let nextVoiceTo = existing.voiceForwardsTo;
-  if (
-    (payload.voiceForwardingEnabled !== undefined ||
-      payload.voiceForwardsTo !== undefined) &&
-    existing.telnyxPhoneId
-  ) {
-    nextVoiceEnabled =
-      payload.voiceForwardingEnabled ?? existing.voiceForwardingEnabled;
-    nextVoiceTo =
-      payload.voiceForwardsTo !== undefined
-        ? toE164(payload.voiceForwardsTo) ?? clean(payload.voiceForwardsTo, 32)
-        : existing.voiceForwardsTo;
+  let nextCnamEnabled = Boolean(existing.cnamListingEnabled);
+  let nextCnamDetails = existing.cnamListingDetails ?? null;
 
-    if (nextVoiceEnabled && !nextVoiceTo) {
-      throw new Error("Forward-to phone number is required to enable call forwarding");
+  const voiceForwardingChanged =
+    payload.voiceForwardingEnabled !== undefined ||
+    payload.voiceForwardsTo !== undefined;
+  const cnamChanged =
+    payload.cnamListingEnabled !== undefined ||
+    payload.cnamListingDetails !== undefined;
+
+  if ((voiceForwardingChanged || cnamChanged) && existing.telnyxPhoneId) {
+    if (voiceForwardingChanged) {
+      nextVoiceEnabled =
+        payload.voiceForwardingEnabled ?? existing.voiceForwardingEnabled;
+      nextVoiceTo =
+        payload.voiceForwardsTo !== undefined
+          ? toE164(payload.voiceForwardsTo) ?? clean(payload.voiceForwardsTo, 32)
+          : existing.voiceForwardsTo;
+
+      if (nextVoiceEnabled && !nextVoiceTo) {
+        throw new Error(
+          "Forward-to phone number is required to enable call forwarding"
+        );
+      }
+    }
+    if (cnamChanged) {
+      nextCnamEnabled =
+        payload.cnamListingEnabled ?? Boolean(existing.cnamListingEnabled);
+      nextCnamDetails =
+        payload.cnamListingDetails !== undefined
+          ? clean(payload.cnamListingDetails, 15)
+          : existing.cnamListingDetails ?? null;
     }
 
     await telnyxClient.updateVoiceSettings(existing.telnyxPhoneId, {
-      enabled: nextVoiceEnabled,
-      forwardsTo: nextVoiceTo,
+      ...(voiceForwardingChanged
+        ? { enabled: nextVoiceEnabled, forwardsTo: nextVoiceTo }
+        : {}),
+      ...(cnamChanged
+        ? {
+            cnamListingEnabled: nextCnamEnabled,
+            cnamListingDetails: nextCnamDetails,
+          }
+        : {}),
     });
   }
 
@@ -722,6 +776,40 @@ export async function updatePhoneNumberConfiguration(
     warnings.push(tagSync.warning);
   }
 
+  const prevCb =
+    existing.costBreakdown ??
+    buildFallbackNumberCostBreakdown({
+      monthlyCost: existing.monthlyCost,
+      phoneNumberType: existing.phoneNumberType,
+      messagingProfileId: existing.messagingProfileId,
+      voiceForwardingEnabled: existing.voiceForwardingEnabled,
+      voiceForwardsTo: existing.voiceForwardsTo,
+      cnamListingEnabled: existing.cnamListingEnabled,
+    });
+  const nextCb = {
+    ...prevCb,
+    smsMrc: nextProfileId ? (prevCb.smsMrc > 0 ? prevCb.smsMrc : 0.1) : 0,
+    callForwardingMrc:
+      nextVoiceEnabled && nextVoiceTo
+        ? prevCb.callForwardingMrc > 0
+          ? prevCb.callForwardingMrc
+          : 0.2
+        : 0,
+    cnamMrc: nextCnamEnabled
+      ? prevCb.cnamMrc > 0
+        ? prevCb.cnamMrc
+        : 0.4
+      : 0,
+    totalMrc: 0,
+  };
+  nextCb.totalMrc = round4(
+    nextCb.baseDidMrc +
+      nextCb.smsMrc +
+      nextCb.callForwardingMrc +
+      nextCb.cnamMrc +
+      nextCb.otherMrc
+  );
+
   await TelnyxNumberModel.updateOne(
     { phoneDigits: digits },
     {
@@ -738,6 +826,10 @@ export async function updatePhoneNumberConfiguration(
         campaignId: nextCampaignId,
         voiceForwardingEnabled: nextVoiceEnabled,
         voiceForwardsTo: nextVoiceTo,
+        cnamListingEnabled: nextCnamEnabled,
+        cnamListingDetails: nextCnamDetails,
+        costBreakdown: nextCb,
+        monthlyCost: round2(nextCb.totalMrc),
         customerReference: customerRef || existing.customerReference,
       },
     }

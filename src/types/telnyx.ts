@@ -48,6 +48,16 @@ export interface NumberReleaseSnapshot {
   lastVoice: VoiceTouchSnapshot | null;
 }
 
+export interface NumberCostBreakdown {
+  baseDidMrc: number;
+  smsMrc: number;
+  callForwardingMrc: number;
+  cnamMrc: number;
+  otherMrc: number;
+  otcCost: number;
+  totalMrc: number;
+}
+
 export interface TelnyxNumberRow {
   phoneDigits: string;
   phoneNumber: string;
@@ -56,6 +66,7 @@ export interface TelnyxNumberRow {
   phoneNumberType: string | null;
   purchasedAt: string | null;
   monthlyCost: number | null;
+  costBreakdown: NumberCostBreakdown;
   messagingProfileId: string | null;
   profileName: string | null;
   profileEnabled: boolean | null;
@@ -75,6 +86,8 @@ export interface TelnyxNumberRow {
   voiceForwardingEnabled: boolean;
   voiceForwardsTo: string | null;
   voiceForwardingType: string | null;
+  cnamListingEnabled: boolean;
+  cnamListingDetails: string | null;
   connectionId: string | null;
   connectionName: string | null;
   telnyxTags: string[];
@@ -124,6 +137,9 @@ export interface TelnyxCampaignRow {
   assignedNumbers: string[];
   productBreakdown: Record<string, number>;
   monthlyFee: number | null;
+  billedDate: string | null;
+  nextRenewalDate: string | null;
+  autoRenewal: boolean;
   source: "telnyx_live" | "local_registered" | "merged";
   businessDetails: {
     companyName?: string | null;
@@ -213,6 +229,7 @@ export interface SyncStatusInfo {
   lastCampaignsSyncAt: string | null;
   lastMdrSyncAt: string | null;
   lastCdrSyncAt: string | null;
+  lastBillingSyncAt?: string | null;
   syncInProgress: boolean;
   lastSyncError: string | null;
   counts: {
@@ -224,4 +241,246 @@ export interface SyncStatusInfo {
     calls: number;
     webhookEvents: number;
   };
+}
+
+export interface TelnyxWalletBalance {
+  balance: number;
+  currency: string;
+  creditLimit: number;
+  availableCredit: number;
+  pending: number;
+  frozen: number;
+}
+
+export interface TelnyxAutoRechargePrefs {
+  id: string | null;
+  enabled: boolean;
+  thresholdAmount: number;
+  rechargeAmount: number;
+  preference: string | null;
+  invoiceEnabled: boolean;
+}
+
+export interface TelnyxInvoiceRow {
+  invoiceId: string;
+  fileId: string | null;
+  periodStart: string;
+  periodEnd: string;
+  monthKey: string;
+  paid: boolean;
+  fixedCostTotal: number | null;
+  meteredCostTotal: number | null;
+  paymentsTotal: number | null;
+  estimatedTotalSpend: number | null;
+}
+
+export interface BillingSummaryCategoryLine {
+  alias: string;
+  name: string;
+  category:
+    | "did"
+    | "addon"
+    | "compliance"
+    | "usage"
+    | "payment"
+    | "credit"
+    | "other";
+  existingQuantity: number;
+  existingMrc: number;
+  newQuantity: number;
+  newMrc: number;
+  newOtc: number;
+  totalQuantity: number;
+  unitRateEstimate: number | null;
+  totalAmount: number;
+  unitLabel: string;
+}
+
+export interface BillingNumberChargeRow {
+  phoneDigits: string;
+  phoneNumber: string;
+  chargeType: string;
+  product: string;
+  usageStatus: UsageStatus | "released";
+  doNotRelease: boolean;
+  campaignId: string | null;
+  profileName: string | null;
+  voiceForwardingEnabled: boolean;
+  cnamListingEnabled: boolean;
+  baseDidMrc: number;
+  smsMrc: number;
+  callForwardingMrc: number;
+  cnamMrc: number;
+  otherMrc: number;
+  otcCost: number;
+  totalMrc: number;
+  usage30dCost: number;
+  outbound30d: number;
+  inbound30d: number;
+  calls30d: number;
+  totalMonthlyWithUsage: number;
+}
+
+export interface ProductCostAttributionRow {
+  product: string;
+  numberCount: number;
+  usedNumbers: number;
+  idleOrAvailableNumbers: number;
+  baseDidMrc: number;
+  smsMrc: number;
+  callForwardingMrc: number;
+  cnamMrc: number;
+  otherMrc: number;
+  addonsMrc: number;
+  campaign10DlcShare: number;
+  otcCost: number;
+  fixedTotal: number;
+  smsBaseCost: number;
+  smsCarrierFeeCost: number;
+  smsUsageCost: number;
+  smsParts: number;
+  voiceUsageCost: number;
+  voiceBilledSec: number;
+  meteredTotal: number;
+  totalSpend: number;
+  sharePct: number;
+}
+
+export interface BillingMonthTrendPoint {
+  monthKey: string;
+  label: string;
+  isCurrentMonth: boolean;
+  didMrc: number;
+  addonsMrc: number;
+  campaign10DlcMrc: number;
+  otcAndOtherFixed: number;
+  totalFixedCost: number;
+  smsBaseCost: number;
+  smsCarrierFeeCost: number;
+  smsUsageCost: number;
+  voiceUsageCost: number;
+  totalMeteredCost: number;
+  totalConsumptionCost: number;
+  paymentsAmount: number;
+  paymentsCount: number;
+  creditsAmount: number;
+  invoiceId: string | null;
+  invoicePaid: boolean | null;
+}
+
+export interface RateCardEntry {
+  id: string;
+  title: string;
+  category:
+    | "Fixed Monthly (MRC)"
+    | "Add-on Feature (MRC)"
+    | "Compliance (MRC)"
+    | "One-Time (OTC)"
+    | "Pay-As-You-Go Usage";
+  rateDisplay: string;
+  activeUnitsDisplay: string;
+  monthlySpend: number;
+  notes: string;
+}
+
+export interface CostOptimizationCandidate {
+  phoneNumber: string;
+  phoneDigits: string;
+  product: string;
+  usageStatus: UsageStatus;
+  doNotRelease: boolean;
+  lastUsedAt: string | null;
+  outbound30d: number;
+  inbound30d: number;
+  calls30d: number;
+  monthlySavings: number;
+  currentTotalMrc: number;
+  detail: string;
+}
+
+export interface CostOptimizationSummary {
+  totalPotentialMonthlySavings: number;
+  totalPotentialAnnualSavings: number;
+  unusedCnam: {
+    count: number;
+    monthlySavings: number;
+    items: CostOptimizationCandidate[];
+  };
+  unusedCallForwarding: {
+    count: number;
+    monthlySavings: number;
+    items: CostOptimizationCandidate[];
+  };
+  idleUnlockedNumbers: {
+    count: number;
+    monthlySavings: number;
+    items: CostOptimizationCandidate[];
+  };
+  advisories: Array<{
+    id: string;
+    severity: "info" | "warn";
+    title: string;
+    description: string;
+  }>;
+}
+
+export interface TelnyxBillingOverviewResponse {
+  viewerRole: "ADMIN" | "VIEWER";
+  selectedMonth: string;
+  availableMonths: Array<{
+    monthKey: string;
+    label: string;
+    isCurrentMonth: boolean;
+    totalConsumptionCost: number;
+    paymentsAmount: number;
+  }>;
+  lastBillingSyncAt: string | null;
+  wallet: TelnyxWalletBalance | null;
+  autoRecharge: TelnyxAutoRechargePrefs | null;
+  selectedMonthSummary: {
+    monthKey: string;
+    label: string;
+    startDate: string;
+    endDate: string;
+    isCurrentMonth: boolean;
+    currency: string;
+    paymentsAmount: number;
+    paymentsCount: number;
+    existingMrc: number;
+    newMrc: number;
+    newOtc: number;
+    surcharges: number;
+    credits: number;
+    totalFixedCost: number;
+    didMrcTotal: number;
+    addonsMrcTotal: number;
+    cnamMrcTotal: number;
+    callForwardingMrcTotal: number;
+    smsFeatureMrcTotal: number;
+    campaign10DlcMrcTotal: number;
+    smsBaseCost: number;
+    smsCarrierFeeCost: number;
+    smsUsageCost: number;
+    smsParts: number;
+    smsOutboundCount: number;
+    smsInboundCount: number;
+    voiceUsageCost: number;
+    voiceBilledSec: number;
+    voiceCallCount: number;
+    totalMeteredCost: number;
+    totalConsumptionCost: number;
+    netWalletDelta: number;
+  };
+  trend12m: BillingMonthTrendPoint[];
+  productAttribution: ProductCostAttributionRow[];
+  categoryLines: BillingSummaryCategoryLine[];
+  rateCard: RateCardEntry[];
+  numberCharges: BillingNumberChargeRow[];
+  invoices: TelnyxInvoiceRow[];
+  billingGroups: Array<{
+    id: string;
+    name: string;
+    createdAt: string | null;
+  }>;
+  optimizer: CostOptimizationSummary;
 }

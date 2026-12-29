@@ -181,7 +181,9 @@ export default function OverviewDashboardPage() {
                   className={`flex items-start justify-between gap-3 rounded-xl border p-4 text-[13.5px] transition hover:shadow-sm ${
                     a.severity === "danger"
                       ? "border-rose-600/35 bg-rose-500/10 text-rose-900 dark:text-rose-200"
-                      : "border-amber-600/35 bg-amber-500/12 text-amber-950 dark:text-amber-200"
+                      : a.severity === "info"
+                        ? "border-sky-600/35 bg-sky-500/10 text-sky-950 dark:text-sky-200"
+                        : "border-amber-600/35 bg-amber-500/12 text-amber-950 dark:text-amber-200"
                   }`}
                 >
                   <div className="flex items-start gap-2.5">
@@ -218,7 +220,7 @@ export default function OverviewDashboardPage() {
             <KpiStatCard
               label="10DLC Slots (Used / Free)"
               value={`${d.campaignsSummary.totalUsedSlots} / ${d.campaignsSummary.totalAvailableSlots}`}
-              sublabel={`${d.campaignsSummary.totalCampaigns} campaigns (${d.campaignsSummary.totalMaxSlots} max)`}
+              sublabel={`${d.campaignsSummary.totalCampaigns} campaigns · ${formatUsd(d.campaignsSummary.totalMonthlyFee ?? 0)}/mo`}
               icon={ShieldCheck}
               tone="purple"
               onClick={() => router.push("/campaigns")}
@@ -240,16 +242,22 @@ export default function OverviewDashboardPage() {
               onClick={() => router.push("/incoming-sms")}
             />
             <KpiStatCard
-              label="Voice Calls & Balance"
-              value={formatNumber(d.callsSummary.total)}
-              sublabel={
+              label="Wallet & Monthly MRC"
+              value={
                 d.balance
-                  ? `Bal: ${formatUsd(d.balance.balance)} · ${formatDurationSec(d.callsSummary.durationSec)}`
-                  : `${d.numbersSummary.voiceForwarding} numbers forwarded`
+                  ? formatUsd(d.balance.balance)
+                  : formatNumber(d.callsSummary.total)
+              }
+              sublabel={
+                d.fixedMonthlyRecurringTotal
+                  ? `Fixed: ~${formatUsd(d.fixedMonthlyRecurringTotal)}/mo · ${d.callsSummary.total} calls`
+                  : d.balance
+                    ? `Bal: ${formatUsd(d.balance.balance)} · ${formatDurationSec(d.callsSummary.durationSec)}`
+                    : `${d.numbersSummary.voiceForwarding} numbers forwarded`
               }
               icon={d.balance ? DollarSign : PhoneCall}
               tone="warning"
-              onClick={() => router.push("/calls")}
+              onClick={() => router.push("/billing")}
             />
           </div>
 
@@ -377,12 +385,20 @@ export default function OverviewDashboardPage() {
                   names, tags, and admin overrides.
                 </CardDescription>
               </div>
-              <Link
-                href="/phone-numbers"
-                className="text-xs font-medium text-primary hover:underline"
-              >
-                Open Full Inventory →
-              </Link>
+              <div className="flex items-center gap-4">
+                <Link
+                  href="/billing"
+                  className="text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
+                >
+                  Pricing & Billing Flow →
+                </Link>
+                <Link
+                  href="/phone-numbers"
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  Open Full Inventory →
+                </Link>
+              </div>
             </CardHeader>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -407,6 +423,9 @@ export default function OverviewDashboardPage() {
                     </th>
                     <th className="px-4 py-3 text-right font-semibold">
                       30d Voice Calls
+                    </th>
+                    <th className="px-4 py-3 text-right font-semibold">
+                      Fixed Number MRC
                     </th>
                     <th className="px-4 py-3 text-right font-semibold">
                       30d Usage Cost
@@ -447,6 +466,9 @@ export default function OverviewDashboardPage() {
                       </td>
                       <td className="px-4 py-3.5 text-right font-mono font-medium">
                         {formatNumber(row.calls30d)}
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-mono font-medium">
+                        {formatUsd(row.fixedMrc ?? row.totalNumbers)}/mo
                       </td>
                       <td className="px-4 py-3.5 text-right font-mono font-medium">
                         {formatUsd(row.cost30d, 3)}

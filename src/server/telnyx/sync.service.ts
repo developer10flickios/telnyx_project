@@ -75,6 +75,9 @@ export async function getSyncStatus(): Promise<SyncStatusInfo> {
     lastCdrSyncAt: settings.lastCdrSyncAt
       ? new Date(settings.lastCdrSyncAt).toISOString()
       : null,
+    lastBillingSyncAt: settings.lastBillingSyncAt
+      ? new Date(settings.lastBillingSyncAt).toISOString()
+      : null,
     syncInProgress: Boolean(activeSyncPromise || settings.syncInProgress),
     lastSyncError: settings.lastSyncError ?? null,
     counts: {
@@ -365,7 +368,14 @@ export async function runTelnyxSync(options?: {
                   attStatus: live?.attStatus ?? local?.attStatus ?? null,
                   assignedCount,
                   assignedNumbers,
-                  monthlyFee: live?.monthlyFee ?? local?.monthlyFee ?? null,
+                  monthlyFee: live?.monthlyFee ?? local?.monthlyFee ?? 10.0,
+                  billedDate: live?.billedDate
+                    ? new Date(live.billedDate)
+                    : local?.billedDate ?? null,
+                  nextRenewalDate:
+                    live?.nextRenewalDate ?? local?.nextRenewalDate ?? null,
+                  autoRenewal:
+                    live?.autoRenewal ?? local?.autoRenewal ?? true,
                   source,
                   ...(brand && !local?.businessDetails
                     ? {
@@ -483,6 +493,8 @@ export async function runTelnyxSync(options?: {
                   ),
                   voiceForwardsTo: voice?.forwards_to ?? null,
                   voiceForwardingType: voice?.forwarding_type ?? null,
+                  cnamListingEnabled: Boolean(voice?.cnam_listing_enabled),
+                  cnamListingDetails: voice?.cnam_listing_details ?? null,
                   connectionId: n.connection_id ?? voice?.connection_id ?? null,
                   connectionName: n.connection_name ?? null,
                   telnyxTags: n.tags,
@@ -720,6 +732,17 @@ export async function runTelnyxSync(options?: {
 
       // 7. Roll up latest inbound/outbound SMS & voice touches onto TelnyxNumberModel
       await recomputeNumberActivityPointers();
+
+      // 8. Refresh Billing Ledger (current + recent months on quick sync, full 12 months on deep sync)
+      try {
+        const { syncBillingLedger } = await import("./billing.service");
+        await syncBillingLedger({
+          monthsBack: mode === "full" ? 12 : 2,
+          forceRefreshAll: mode === "full",
+        });
+      } catch (billingErr) {
+        console.warn("[runTelnyxSync] billing ledger refresh warning:", billingErr);
+      }
 
       const completedAt = new Date();
       await PortalSettingsModel.updateOne(

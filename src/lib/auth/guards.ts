@@ -83,6 +83,8 @@ function inferCategory(action: string, explicit?: AuditCategory): AuditCategory 
   if (a.includes("campaign")) return "campaigns";
   if (a.includes("message") || a.includes("sms")) return "sms";
   if (a.includes("profile")) return "profiles";
+  if (a.includes("billing") || a.includes("invoice") || a.includes("cnam"))
+    return "billing";
   if (a.includes("sync")) return "sync";
   if (a.includes("export")) return "export";
   if (a.includes("inspect")) return "inspection";

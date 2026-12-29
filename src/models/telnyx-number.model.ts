@@ -1,5 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import type {
+  NumberCostBreakdown,
   NumberReleaseSnapshot,
   SmsTouchSnapshot,
   VoiceTouchSnapshot,
@@ -14,6 +15,7 @@ export interface ITelnyxNumber {
   phoneNumberType: string | null;
   purchasedAt: Date | null;
   monthlyCost: number | null;
+  costBreakdown: NumberCostBreakdown | null;
   messagingProfileId: string | null;
   profileName: string | null;
   profileEnabled: boolean | null;
@@ -29,6 +31,8 @@ export interface ITelnyxNumber {
   voiceForwardingEnabled: boolean;
   voiceForwardsTo: string | null;
   voiceForwardingType: string | null;
+  cnamListingEnabled: boolean;
+  cnamListingDetails: string | null;
   connectionId: string | null;
   connectionName: string | null;
   telnyxTags: string[];
@@ -61,6 +65,7 @@ const TelnyxNumberSchema = new Schema<ITelnyxNumber>(
     phoneNumberType: { type: String, default: null },
     purchasedAt: { type: Date, default: null },
     monthlyCost: { type: Number, default: null },
+    costBreakdown: { type: Schema.Types.Mixed, default: null },
     messagingProfileId: { type: String, default: null, index: true },
     profileName: { type: String, default: null },
     profileEnabled: { type: Boolean, default: null },
@@ -80,6 +85,8 @@ const TelnyxNumberSchema = new Schema<ITelnyxNumber>(
     voiceForwardingEnabled: { type: Boolean, default: false },
     voiceForwardsTo: { type: String, default: null },
     voiceForwardingType: { type: String, default: null },
+    cnamListingEnabled: { type: Boolean, default: false },
+    cnamListingDetails: { type: String, default: null },
     connectionId: { type: String, default: null },
     connectionName: { type: String, default: null },
     telnyxTags: { type: [String], default: [] },

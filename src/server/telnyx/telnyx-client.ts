@@ -173,6 +173,8 @@ export interface RawTelnyxVoiceSetting {
   call_forwarding_enabled: boolean;
   forwards_to: string | null;
   forwarding_type: string | null;
+  cnam_listing_enabled: boolean;
+  cnam_listing_details: string | null;
 }
 
 export interface RawTelnyxProfile {
@@ -205,6 +207,9 @@ export interface RawTelnyxCampaign {
   attStatus: string | null;
   createDate: string | null;
   monthlyFee: number | null;
+  billedDate: string | null;
+  nextRenewalDate: string | null;
+  autoRenewal: boolean;
 }
 
 export interface RawTelnyxMdr {
@@ -248,6 +253,8 @@ export const telnyxClient = {
     currency: string;
     creditLimit: number;
     availableCredit: number;
+    pending: number;
+    frozen: number;
   } | null> {
     try {
       const res = await telnyxRequest<{ data?: Record<string, unknown> }>(
@@ -260,6 +267,8 @@ export const telnyxClient = {
         currency: String(d.currency ?? "USD"),
         creditLimit: Number(d.credit_limit ?? 0) || 0,
         availableCredit: Number(d.available_credit ?? d.balance ?? 0) || 0,
+        pending: Number(d.pending ?? 0) || 0,
+        frozen: Number(d.frozen ?? 0) || 0,
       };
     } catch {
       return null;
@@ -344,6 +353,7 @@ export const telnyxClient = {
         const rows = Array.isArray(res?.data) ? res.data : [];
         for (const r of rows) {
           const cf = r?.call_forwarding ?? {};
+          const cnam = r?.cnam_listing ?? {};
           out.push({
             id: String(r.id ?? ""),
             phone_number: r.phone_number ? String(r.phone_number) : null,
@@ -359,6 +369,12 @@ export const telnyxClient = {
             forwarding_type: cf.forwarding_type
               ? String(cf.forwarding_type)
               : null,
+            cnam_listing_enabled: Boolean(cnam.cnam_listing_enabled),
+            cnam_listing_details:
+              cnam.cnam_listing_details &&
+              String(cnam.cnam_listing_details).trim()
+                ? String(cnam.cnam_listing_details).trim()
+                : null,
           });
         }
         if (rows.length < pageSize) break;
@@ -374,21 +390,40 @@ export const telnyxClient = {
   async updateVoiceSettings(
     telnyxPhoneId: string,
     params: {
-      enabled: boolean;
+      enabled?: boolean;
       forwardsTo?: string | null;
       forwardingType?: "always" | "on-failure";
+      cnamListingEnabled?: boolean;
+      cnamListingDetails?: string | null;
     }
   ) {
-    return telnyxRequest(`/phone_numbers/${encodeURIComponent(telnyxPhoneId)}/voice`, {
-      method: "PATCH",
-      body: {
-        call_forwarding: {
-          call_forwarding_enabled: params.enabled,
-          forwards_to: params.enabled ? params.forwardsTo || "" : "",
-          forwarding_type: params.forwardingType || "always",
-        },
-      },
-    });
+    const body: Record<string, unknown> = {};
+    if (params.enabled !== undefined) {
+      body.call_forwarding = {
+        call_forwarding_enabled: params.enabled,
+        forwards_to: params.enabled ? params.forwardsTo || "" : "",
+        forwarding_type: params.forwardingType || "always",
+      };
+    }
+    if (params.cnamListingEnabled !== undefined) {
+      body.cnam_listing = {
+        cnam_listing_enabled: params.cnamListingEnabled,
+        ...(params.cnamListingEnabled && params.cnamListingDetails?.trim()
+          ? {
+              cnam_listing_details: params.cnamListingDetails
+                .trim()
+                .slice(0, 15),
+            }
+          : {}),
+      };
+    }
+    return telnyxRequest(
+      `/phone_numbers/${encodeURIComponent(telnyxPhoneId)}/voice`,
+      {
+        method: "PATCH",
+        body,
+      }
+    );
   },
 
   async updatePhoneNumber(
@@ -719,11 +754,18 @@ export const telnyxClient = {
             if (!id || seen.has(id)) continue;
             seen.add(id);
             const feeNum = Number(c?.monthlyFee ?? NaN);
+            const usecaseStr = c?.usecase ? String(c.usecase) : null;
+            const inferredFee =
+              usecaseStr &&
+              (usecaseStr.toUpperCase().includes("LOW_VOLUME") ||
+                usecaseStr.toUpperCase().includes("SOLE_PROPRIETOR"))
+                ? 1.5
+                : 10.0;
             out.push({
               campaignId: id,
               tcrCampaignId: c?.tcrCampaignId ? String(c.tcrCampaignId) : null,
               brandId: c?.brandId ? String(c.brandId) : brandId,
-              usecase: c?.usecase ? String(c.usecase) : null,
+              usecase: usecaseStr,
               description: c?.description ? String(c.description) : null,
               status: String(
                 c?.campaignStatus ?? c?.status ?? "ACTIVE"
@@ -735,7 +777,12 @@ export const telnyxClient = {
                 ? String(c.mnoMetadata["10017"].status)
                 : null,
               createDate: c?.createDate ? String(c.createDate) : null,
-              monthlyFee: Number.isFinite(feeNum) ? feeNum : null,
+              monthlyFee: Number.isFinite(feeNum) ? feeNum : inferredFee,
+              billedDate: c?.billedDate ? String(c.billedDate) : null,
+              nextRenewalDate: c?.nextRenewalOrExpirationDate
+                ? String(c.nextRenewalOrExpirationDate)
+                : null,
+              autoRenewal: c?.autoRenewal !== false,
             });
           }
           if (rows.length < recordsPerPage) break;
@@ -1082,5 +1129,216 @@ export const telnyxClient = {
     const merged = lists.flat();
     merged.sort((a, b) => b.started_at.localeCompare(a.started_at));
     return merged;
+  },
+
+  async getAutoRechargePrefs(): Promise<{
+    id: string | null;
+    enabled: boolean;
+    thresholdAmount: number;
+    rechargeAmount: number;
+    preference: string | null;
+    invoiceEnabled: boolean;
+  } | null> {
+    try {
+      const res = await telnyxRequest<{ data?: Record<string, any> }>(
+        "/payment/auto_recharge_prefs",
+        { timeoutMs: 10_000 }
+      );
+      const d = res?.data ?? {};
+      return {
+        id: d.id ? String(d.id) : null,
+        enabled: Boolean(d.enabled),
+        thresholdAmount: Number(d.threshold_amount ?? 0) || 0,
+        rechargeAmount: Number(d.recharge_amount ?? 0) || 0,
+        preference: d.preference ? String(d.preference) : null,
+        invoiceEnabled: Boolean(d.invoice_enabled),
+      };
+    } catch {
+      return null;
+    }
+  },
+
+  async listInvoices(maxPages = 3): Promise<
+    Array<{
+      invoiceId: string;
+      fileId: string | null;
+      periodStart: string;
+      periodEnd: string;
+      paid: boolean;
+    }>
+  > {
+    const out: Array<{
+      invoiceId: string;
+      fileId: string | null;
+      periodStart: string;
+      periodEnd: string;
+      paid: boolean;
+    }> = [];
+    let page = 1;
+    const pageSize = 50;
+
+    while (page <= maxPages) {
+      try {
+        const res = await telnyxRequest<{ data?: any[] }>("/invoices", {
+          params: {
+            "page[number]": page,
+            "page[size]": pageSize,
+            sort: "-period_start",
+          },
+          timeoutMs: 15_000,
+        });
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        for (const r of rows) {
+          const id = String(r?.invoice_id ?? r?.id ?? "").trim();
+          const periodStart = String(r?.period_start ?? "").trim();
+          const periodEnd = String(r?.period_end ?? "").trim();
+          if (!id || !periodStart) continue;
+          out.push({
+            invoiceId: id,
+            fileId: r?.file_id ? String(r.file_id) : null,
+            periodStart,
+            periodEnd,
+            paid: Boolean(r?.paid),
+          });
+        }
+        if (rows.length < pageSize) break;
+        page += 1;
+      } catch {
+        break;
+      }
+    }
+
+    return out;
+  },
+
+  async getInvoiceDownloadLink(invoiceId: string): Promise<{
+    invoiceId: string;
+    periodStart: string | null;
+    periodEnd: string | null;
+    downloadUrl: string;
+  }> {
+    const res = await telnyxRequest<{ data?: Record<string, any> }>(
+      `/invoices/${encodeURIComponent(invoiceId.trim())}`,
+      {
+        params: { action: "link" },
+        timeoutMs: 15_000,
+      }
+    );
+    const d = res?.data ?? {};
+    const downloadUrl = String(d.download_url ?? "").trim();
+    if (!downloadUrl) {
+      throw new TelnyxApiError(
+        "Telnyx did not return a download link for this invoice.",
+        404
+      );
+    }
+    return {
+      invoiceId: String(d.invoice_id ?? invoiceId),
+      periodStart: d.period_start ? String(d.period_start) : null,
+      periodEnd: d.period_end ? String(d.period_end) : null,
+      downloadUrl,
+    };
+  },
+
+  async listBillingGroups(): Promise<
+    Array<{ id: string; name: string; createdAt: string | null }>
+  > {
+    try {
+      const res = await telnyxRequest<{ data?: any[] }>("/billing_groups", {
+        params: { "page[number]": 1, "page[size]": 100 },
+        timeoutMs: 12_000,
+      });
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      return rows
+        .filter((r) => r?.id && !r?.deleted_at)
+        .map((r) => ({
+          id: String(r.id),
+          name: String(r.name ?? "Unnamed Billing Group"),
+          createdAt: r.created_at ? String(r.created_at) : null,
+        }));
+    } catch {
+      return [];
+    }
+  },
+
+  async getChargesSummary(
+    startDate: string,
+    endDate: string
+  ): Promise<Record<string, any> | null> {
+    try {
+      const res = await telnyxRequest<{ data?: Record<string, any> }>(
+        "/charges_summary",
+        {
+          params: { start_date: startDate, end_date: endDate },
+          timeoutMs: 25_000,
+        }
+      );
+      return res?.data ?? null;
+    } catch {
+      return null;
+    }
+  },
+
+  async getChargesBreakdown(
+    startDate: string,
+    endDate: string
+  ): Promise<Array<Record<string, any>>> {
+    try {
+      const res = await telnyxRequest<any>("/charges_breakdown", {
+        params: { start_date: startDate, end_date: endDate },
+        timeoutMs: 25_000,
+      });
+      const list = res?.data?.results ?? res?.results ?? [];
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async getMdrUsageSyncReport(params: {
+    startDateIso: string;
+    endDateIso: string;
+    aggregationType?: "NO_AGGREGATION" | "PROFILE" | "TAGS";
+  }): Promise<Array<Record<string, any>>> {
+    try {
+      const res = await telnyxRequest<any>("/reports/mdr_usage_reports/sync", {
+        params: {
+          start_date: params.startDateIso,
+          end_date: params.endDateIso,
+          aggregation_type: params.aggregationType ?? "PROFILE",
+        },
+        timeoutMs: 25_000,
+      });
+      const list = res?.data?.result ?? res?.result ?? [];
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async getCdrUsageSyncReport(params: {
+    startDateIso: string;
+    endDateIso: string;
+    aggregationType?:
+      | "NO_AGGREGATION"
+      | "CONNECTION"
+      | "TAG"
+      | "BILLING_GROUP";
+  }): Promise<Array<Record<string, any>>> {
+    try {
+      const res = await telnyxRequest<any>("/reports/cdr_usage_reports/sync", {
+        params: {
+          start_date: params.startDateIso,
+          end_date: params.endDateIso,
+          product_breakdown: "NO_BREAKDOWN",
+          aggregation_type: params.aggregationType ?? "CONNECTION",
+        },
+        timeoutMs: 25_000,
+      });
+      const list = res?.data?.result ?? res?.result ?? [];
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
   },
 };

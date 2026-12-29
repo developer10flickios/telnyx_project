@@ -10,6 +10,7 @@ export interface IPortalSettings {
   lastCampaignsSyncAt: Date | null;
   lastMdrSyncAt: Date | null;
   lastCdrSyncAt: Date | null;
+  lastBillingSyncAt: Date | null;
   syncInProgress: boolean;
   lastSyncError: string | null;
   createdAt: Date;
@@ -92,6 +93,7 @@ const PortalSettingsSchema = new Schema<IPortalSettings>(
     lastCampaignsSyncAt: { type: Date, default: null },
     lastMdrSyncAt: { type: Date, default: null },
     lastCdrSyncAt: { type: Date, default: null },
+    lastBillingSyncAt: { type: Date, default: null },
     syncInProgress: { type: Boolean, default: false },
     lastSyncError: { type: String, default: null },
   },
