@@ -70,21 +70,31 @@ export function ReleaseNumberDialog({
       return data;
     },
     onSuccess: async (data) => {
-      const okCount = (data.results ?? []).filter((r: any) => r.success).length;
-      const failCount = (data.results ?? []).length - okCount;
+      const results: Array<{
+        phoneNumber: string;
+        success: boolean;
+        error?: string;
+      }> = Array.isArray(data?.results) ? data.results : [];
+      const okCount = results.filter((r) => r.success).length;
+      const failed = results.filter((r) => !r.success);
       if (okCount > 0) {
         toast.success(
           `Released ${okCount} number(s) and archived snapshot in Released History.`
         );
       }
-      if (failCount > 0) {
-        toast.error(`${failCount} number(s) could not be released.`);
+      if (failed.length > 0) {
+        const detail = failed[0]?.error ? `: ${failed[0].error}` : ".";
+        toast.error(
+          `${failed.length} number(s) could not be released${detail}`
+        );
       }
-      setReason("");
-      setToken("");
       await queryClient.invalidateQueries({ queryKey: ["telnyx"] });
-      onSuccess?.();
-      onClose();
+      if (okCount > 0) {
+        setReason("");
+        setToken("");
+        onSuccess?.();
+        onClose();
+      }
     },
     onError: (err: any) => {
       toast.error(err?.message || "Failed to release number(s)");

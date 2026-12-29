@@ -4,6 +4,32 @@ import { X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
+const openOverlayStack: symbol[] = [];
+
+function useTopmostEscapeClose(open: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const id = Symbol("overlay");
+    openOverlayStack.push(id);
+
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        e.key === "Escape" &&
+        openOverlayStack[openOverlayStack.length - 1] === id
+      ) {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      const idx = openOverlayStack.lastIndexOf(id);
+      if (idx !== -1) openOverlayStack.splice(idx, 1);
+    };
+  }, [open, onClose]);
+}
+
 export function Dialog({
   open,
   onClose,
@@ -21,20 +47,13 @@ export function Dialog({
   children: ReactNode;
   maxWidthClass?: string;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useTopmostEscapeClose(open, onClose);
 
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -90,14 +109,7 @@ export function Sheet({
   children: ReactNode;
   widthClass?: string;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useTopmostEscapeClose(open, onClose);
 
   if (!open) return null;
 

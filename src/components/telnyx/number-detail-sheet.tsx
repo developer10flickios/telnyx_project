@@ -1,10 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Plus, RefreshCw, Save } from "lucide-react";
+import { Check, Lock, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { useSession } from "next-auth/react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CopyablePhone } from "@/components/telnyx/copyable-phone";
+import { ReleaseNumberDialog } from "@/components/telnyx/release-number-dialog";
 import {
   DeliveryStatusBadge,
   DirectionBadge,
@@ -36,16 +38,28 @@ import type {
   TelnyxProfileRow,
 } from "@/types/telnyx";
 
+const PROTECTED_TAG_TOKENS = new Set(["protected", "do-not-release", "locked"]);
+
+function hasProtectedTagToken(list?: string[] | null): boolean {
+  return (list ?? []).some((t) =>
+    PROTECTED_TAG_TOKENS.has(String(t).trim().toLowerCase())
+  );
+}
+
 function NumberGovernanceForm({
   phoneNumber,
   row,
   profiles,
   campaigns,
+  isAdmin,
+  onRequestRelease,
 }: {
   phoneNumber: string;
   row: TelnyxNumberRow | null;
   profiles: TelnyxProfileRow[];
   campaigns: TelnyxCampaignRow[];
+  isAdmin: boolean;
+  onRequestRelease: () => void;
 }) {
   const queryClient = useQueryClient();
 
@@ -380,16 +394,66 @@ function NumberGovernanceForm({
         </p>
       ) : null}
 
-      <div className="mt-3 flex justify-end">
-        <Button
-          size="sm"
-          disabled={saveMut.isPending}
-          onClick={() => saveMut.mutate()}
-        >
-          <Save className="h-3.5 w-3.5" />
-          {saveMut.isPending ? "Saving & Syncing…" : "Save & Sync Telnyx"}
-        </Button>
-      </div>
+      {(() => {
+        const savedProtected =
+          Boolean(row?.doNotRelease) ||
+          hasProtectedTagToken(row?.telnyxTags) ||
+          hasProtectedTagToken(row?.customTags);
+        const draftProtected = doNotRelease || hasProtectedTagToken(tags);
+        const isReleaseLocked = savedProtected || draftProtected;
+        const needsSaveToUnlock = savedProtected && !draftProtected;
+
+        return (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              {row && isAdmin ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={isReleaseLocked || saveMut.isPending}
+                  title={
+                    needsSaveToUnlock
+                      ? "Click 'Save & Sync Telnyx' first to persist unlocking before releasing"
+                      : isReleaseLocked
+                        ? "Protected number — uncheck 'Protected (Do Not Release)' and click Save & Sync Telnyx first"
+                        : "Unassign 10DLC campaign, release number from Telnyx, and archive snapshot"
+                  }
+                  onClick={onRequestRelease}
+                  className={
+                    isReleaseLocked
+                      ? "border-amber-500/40 bg-amber-500/8 text-amber-800 dark:text-amber-300"
+                      : "border-rose-500/40 bg-rose-500/8 text-rose-600 hover:border-rose-600 hover:bg-rose-600 hover:text-white dark:border-rose-400/40 dark:bg-rose-500/12 dark:text-rose-300 dark:hover:border-rose-500 dark:hover:bg-rose-600 dark:hover:text-white"
+                  }
+                >
+                  {isReleaseLocked ? (
+                    <Lock className="h-3.5 w-3.5" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  {needsSaveToUnlock
+                    ? "Save First to Unlock Release"
+                    : isReleaseLocked
+                      ? "Protected (Unlock to Release)"
+                      : "Release Number"}
+                </Button>
+              ) : null}
+            </div>
+
+            {isAdmin ? (
+              <Button
+                size="sm"
+                disabled={saveMut.isPending}
+                onClick={() => saveMut.mutate()}
+              >
+                <Save className="h-3.5 w-3.5" />
+                {saveMut.isPending
+                  ? "Saving & Syncing…"
+                  : "Save & Sync Telnyx"}
+              </Button>
+            ) : null}
+          </div>
+        );
+      })()}
     </section>
   );
 }
@@ -403,8 +467,11 @@ export function NumberDetailSheet({
   onClose: () => void;
   onInspectMessage: (uuid: string) => void;
 }) {
+  const { data: session } = useSession();
+  const isAdmin = session?.user?.role !== "VIEWER";
   const [tab, setTab] = useState<"sms" | "calls">("sms");
   const [smsDir, setSmsDir] = useState<"all" | "inbound" | "outbound">("all");
+  const [releasePhone, setReleasePhone] = useState<string | null>(null);
 
   const detailsQ = useQuery<{
     row: TelnyxNumberRow | null;
@@ -458,9 +525,13 @@ export function NumberDetailSheet({
     : phoneNumber ?? "empty";
 
   return (
-    <Sheet
-      open={Boolean(phoneNumber)}
-      onClose={onClose}
+    <>
+      <Sheet
+        open={Boolean(phoneNumber)}
+        onClose={() => {
+          setReleasePhone(null);
+          onClose();
+        }}
       title={
         phoneNumber
           ? `Phone Number: ${formatPhoneDisplay(phoneNumber)}`
@@ -632,6 +703,8 @@ export function NumberDetailSheet({
               row={row}
               profiles={profilesQ.data?.profiles ?? []}
               campaigns={campaignsQ.data?.campaigns ?? []}
+              isAdmin={isAdmin}
+              onRequestRelease={() => setReleasePhone(phoneNumber)}
             />
           ) : null}
 
@@ -781,6 +854,18 @@ export function NumberDetailSheet({
           </section>
         </div>
       )}
-    </Sheet>
+      </Sheet>
+
+      <ReleaseNumberDialog
+        numbers={
+          releasePhone && releasePhone === phoneNumber && row ? [row] : null
+        }
+        onClose={() => setReleasePhone(null)}
+        onSuccess={() => {
+          setReleasePhone(null);
+          onClose();
+        }}
+      />
+    </>
   );
 }
