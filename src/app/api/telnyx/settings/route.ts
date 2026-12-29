@@ -71,7 +71,9 @@ export async function PATCH(req: NextRequest) {
 
     await recordAuditLog({
       actor: guard.actor,
+      category: "settings",
       action: "portal.settings.update_product_rules",
+      summary: `${guard.actor.email} updated Product Auto-Classification rules (${rules.length} rules)`,
       targetType: "settings",
       targetId: "global",
       metadata: { ruleCount: rules.length },

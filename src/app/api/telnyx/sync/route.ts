@@ -30,7 +30,9 @@ export async function POST(req: NextRequest) {
 
     await recordAuditLog({
       actor: guard.actor,
+      category: "sync",
       action: `telnyx.sync.${mode}`,
+      summary: `${guard.actor.email} ran ${mode === "full" ? "Full 30-Day Deep Sync" : "Quick Telnyx Sync"} (${status.counts.liveNumbers} numbers, ${status.counts.messages} SMS, ${status.counts.calls} calls)`,
       targetType: "sync",
       metadata: { counts: status.counts },
     });

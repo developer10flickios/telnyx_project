@@ -18,6 +18,20 @@ export async function GET(
     const { phone } = await context.params;
     const decoded = decodeURIComponent(phone);
     const data = await getPhoneNumberFullDetails(decoded);
+
+    await recordAuditLog({
+      actor: guard.actor,
+      category: "inspection",
+      action: "telnyx.numbers.inspect_details",
+      summary: `${guard.actor.email} viewed SMS & Call history for ${decoded}`,
+      targetType: "phone_number",
+      targetId: decoded,
+      metadata: {
+        messagesLoaded: data.messages.length,
+        callsLoaded: data.calls.length,
+      },
+    });
+
     return NextResponse.json(data);
   } catch (err: any) {
     return NextResponse.json(
@@ -41,9 +55,29 @@ export async function PATCH(
 
     const out = await updatePhoneNumberConfiguration(decoded, body);
 
+    const flags: string[] = [];
+    if (body?.usageStatusOverride !== undefined) {
+      flags.push(`status=${body.usageStatusOverride || "auto"}`);
+    }
+    if (typeof body?.doNotRelease === "boolean") {
+      flags.push(body.doNotRelease ? "locked" : "unlocked");
+    }
+    if (body?.voiceForwardingEnabled !== undefined) {
+      flags.push(
+        body.voiceForwardingEnabled
+          ? `forward->${body.voiceForwardsTo}`
+          : "forwarding_off"
+      );
+    }
+    if (body?.campaignId !== undefined) {
+      flags.push(`campaign=${body.campaignId || "none"}`);
+    }
+
     await recordAuditLog({
       actor: guard.actor,
+      category: "numbers",
       action: "telnyx.numbers.update_config",
+      summary: `${guard.actor.email} updated configuration for ${out.phoneNumber}${flags.length ? ` (${flags.join(", ")})` : ""}`,
       targetType: "phone_number",
       targetId: out.phoneNumber,
       metadata: body,

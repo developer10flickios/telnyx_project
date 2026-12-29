@@ -23,7 +23,9 @@ export async function POST(
 
     await recordAuditLog({
       actor: guard.actor,
+      category: "campaigns",
       action: `telnyx.campaigns.${action}_number`,
+      summary: `${guard.actor.email} ${action === "assign" ? "assigned" : "unassigned"} ${out.phoneNumber} ${action === "assign" ? "to" : "from"} campaign ${decodeURIComponent(campaignId)}`,
       targetType: "campaign",
       targetId: decodeURIComponent(campaignId),
       metadata: { phoneNumber: out.phoneNumber },

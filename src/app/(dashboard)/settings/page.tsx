@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -444,12 +445,20 @@ export default function SettingsAndProfilesPage() {
         </div>
       ) : (
         <Card className="overflow-hidden">
-          <CardHeader>
-            <CardTitle>Admin Audit Trail</CardTitle>
-            <CardDescription>
-              Append-only record of every sync, configuration edit, number
-              order, campaign registration, and safe release.
-            </CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>Recent Admin Audit Trail</CardTitle>
+              <CardDescription>
+                Quick snapshot of recent actions. Open Accounts & Activity Audit
+                for per-account scorecards, IP/device tracking, and full filters.
+              </CardDescription>
+            </div>
+            <Link
+              href="/audit-logs"
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              Open Full Activity Audit →
+            </Link>
           </CardHeader>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">

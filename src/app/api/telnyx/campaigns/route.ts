@@ -39,7 +39,9 @@ export async function POST(req: NextRequest) {
 
     await recordAuditLog({
       actor: guard.actor,
+      category: "campaigns",
       action: "telnyx.campaigns.register_or_update",
+      summary: `${guard.actor.email} registered/updated 10DLC campaign "${body?.campaignName}" (${body?.campaignId})`,
       targetType: "campaign",
       targetId: String(body?.campaignId ?? ""),
       metadata: { campaignName: body?.campaignName },

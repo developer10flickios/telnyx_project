@@ -104,7 +104,9 @@ export async function POST(req: NextRequest) {
 
     await recordAuditLog({
       actor: guard.actor,
+      category: "profiles",
       action: "telnyx.profiles.create",
+      summary: `${guard.actor.email} created Messaging Profile "${body?.name}" (${created.id})`,
       targetType: "messaging_profile",
       targetId: String(created.id),
       metadata: { name: body?.name },
@@ -154,7 +156,9 @@ export async function PATCH(req: NextRequest) {
 
     await recordAuditLog({
       actor: guard.actor,
+      category: "profiles",
       action: "telnyx.profiles.update",
+      summary: `${guard.actor.email} updated Messaging Profile ${profileId}`,
       targetType: "messaging_profile",
       targetId: profileId,
       metadata: body,

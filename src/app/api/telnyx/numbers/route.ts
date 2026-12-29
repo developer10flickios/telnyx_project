@@ -38,7 +38,9 @@ export async function POST(req: NextRequest) {
 
     await recordAuditLog({
       actor: guard.actor,
+      category: "numbers",
       action: "telnyx.numbers.purchase",
+      summary: `${guard.actor.email} purchased ${out.phoneNumbers.length} Telnyx number(s): ${out.phoneNumbers.join(", ")}`,
       targetType: "phone_number",
       targetId: out.phoneNumbers.join(", "),
       metadata: {

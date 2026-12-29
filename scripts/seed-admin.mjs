@@ -26,36 +26,52 @@ if (!MONGODB_URI) {
   process.exit(1);
 }
 
-const ADMIN_EMAIL = "admin@convoia.com";
-const ADMIN_PASSWORD = "Admin@123Flickios!";
-const ADMIN_NAME = "Convoia Platform Admin";
+const ACCOUNTS = [
+  {
+    email: "admin@convoia.com",
+    password: "Admin@123Flickios!",
+    name: "Convoia Platform Admin",
+    role: "ADMIN",
+  },
+  {
+    email: "projects@convoia.com",
+    password: "@123Flickios!",
+    name: "Convoia Projects Admin",
+    role: "ADMIN",
+  },
+];
 
 async function main() {
   await mongoose.connect(MONGODB_URI, { bufferCommands: false });
   const dbName = mongoose.connection.db.databaseName;
   console.log(`Connected to MongoDB database: ${dbName}`);
 
-  const passwordHash = await bcrypt.hash(ADMIN_PASSWORD, 12);
-
-  await mongoose.connection.db.collection("users").updateOne(
-    { email: ADMIN_EMAIL },
-    {
-      $set: {
-        email: ADMIN_EMAIL,
-        name: ADMIN_NAME,
-        passwordHash,
-        role: "ADMIN",
-        isActive: true,
-        updatedAt: new Date(),
+  for (const acc of ACCOUNTS) {
+    const passwordHash = await bcrypt.hash(acc.password, 12);
+    await mongoose.connection.db.collection("users").updateOne(
+      { email: acc.email },
+      {
+        $set: {
+          email: acc.email,
+          name: acc.name,
+          passwordHash,
+          role: acc.role,
+          isActive: true,
+          updatedAt: new Date(),
+        },
+        $setOnInsert: {
+          lastLoginAt: null,
+          lastLoginIp: null,
+          lastActiveAt: null,
+          createdByEmail: "system-seed",
+          createdAt: new Date(),
+        },
       },
-      $setOnInsert: {
-        createdAt: new Date(),
-      },
-    },
-    { upsert: true }
-  );
+      { upsert: true }
+    );
+    console.log(`Seeded Platform Admin user: ${acc.email} (role: ${acc.role})`);
+  }
 
-  console.log(`Seeded Platform Admin user: ${ADMIN_EMAIL} (role: ADMIN)`);
   await mongoose.disconnect();
 }
 

@@ -142,4 +142,23 @@ export function downloadCsv(
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+
+  // Fire-and-forget audit log so every CSV export by any account is recorded
+  void fetch("/api/telnyx/audit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      category: "export",
+      action: "export.csv_download",
+      targetType: "csv_export",
+      targetId: filename,
+      summary: `Exported ${rows.length} rows to ${filename}`,
+      metadata: {
+        filename,
+        rowCount: rows.length,
+        columns: headers,
+        path: window.location.pathname,
+      },
+    }),
+  }).catch(() => {});
 }

@@ -49,7 +49,9 @@ export async function POST(req: NextRequest) {
 
     await recordAuditLog({
       actor: guard.actor,
+      category: "sms",
       action: "telnyx.messages.send_test_sms",
+      summary: `${guard.actor.email} sent test SMS from ${out.from} to ${out.to}`,
       targetType: "message",
       targetId: out.messageUuid,
       metadata: { from: out.from, to: out.to, parts: out.parts },

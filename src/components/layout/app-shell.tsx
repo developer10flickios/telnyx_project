@@ -5,6 +5,7 @@ import {
   BarChart3,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -79,8 +80,13 @@ const NAV_SECTIONS = [
     label: "Administration",
     items: [
       {
+        href: "/audit-logs",
+        title: "Accounts & Activity Audit",
+        icon: ClipboardList,
+      },
+      {
         href: "/settings",
-        title: "Profiles, Sync & Audit",
+        title: "Profiles, Rules & Sync",
         icon: Settings2,
       },
     ],
