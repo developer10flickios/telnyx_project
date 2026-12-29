@@ -10,6 +10,7 @@ export function classifyProduct(
   input: {
     webhookUrl?: string | null;
     profileName?: string | null;
+    connectionName?: string | null;
     tags?: string[];
     customerReference?: string | null;
   },
@@ -19,8 +20,10 @@ export function classifyProduct(
     .filter((r) => r.enabled && r.pattern.trim() !== "")
     .sort((a, b) => a.priority - b.priority);
 
+  const rawProfile = (input.profileName ?? "").trim();
   const webhook = (input.webhookUrl ?? "").trim().toLowerCase();
-  const profile = (input.profileName ?? "").trim().toLowerCase();
+  const profile = rawProfile.toLowerCase();
+  const connName = (input.connectionName ?? "").trim().toLowerCase();
   const custRef = (input.customerReference ?? "").trim().toLowerCase();
   const tagsLower = (input.tags ?? []).map((t) => String(t).trim().toLowerCase());
 
@@ -31,6 +34,9 @@ export function classifyProduct(
       return rule.productName;
     }
     if (rule.matchField === "profile_name" && profile.includes(needle)) {
+      return rule.productName;
+    }
+    if (rule.matchField === "connection_name" && connName.includes(needle)) {
       return rule.productName;
     }
     if (rule.matchField === "customer_reference" && custRef.includes(needle)) {
@@ -45,8 +51,21 @@ export function classifyProduct(
   }
 
   if (webhook) return "Other Webhook";
-  if (profile) return profile;
+  if (rawProfile) return rawProfile;
   return "Unassigned";
+}
+
+export function isPurchasedWithinDays(
+  purchasedAt?: Date | string | null,
+  days = 30,
+  nowMs = Date.now()
+): boolean {
+  if (!purchasedAt) return false;
+  const ts = new Date(purchasedAt).getTime();
+  if (!Number.isFinite(ts) || ts <= 0) return false;
+  if (ts > nowMs + DAY_MS) return false;
+  const ageMs = Math.max(0, nowMs - ts);
+  return ageMs <= days * DAY_MS;
 }
 
 export function resolveActivityBucket(
@@ -69,10 +88,14 @@ export function resolveNumberUsageStatus(
     webhookUrl?: string | null;
     messagingProfileId?: string | null;
     campaignId?: string | null;
+    connectionId?: string | null;
+    connectionName?: string | null;
     voiceForwardingEnabled?: boolean;
     voiceForwardsTo?: string | null;
+    productOverride?: string | null;
     assignedOwnerLabel?: string | null;
     purposeNote?: string | null;
+    purchasedAt?: Date | string | null;
     lastUsedAt?: Date | string | null;
   },
   nowMs = Date.now()
@@ -87,15 +110,22 @@ export function resolveNumberUsageStatus(
 
   const hasActiveRouting = Boolean(
     input.webhookUrl?.trim() ||
-      (input.voiceForwardingEnabled && input.voiceForwardsTo?.trim()) ||
-      input.assignedOwnerLabel?.trim() ||
-      input.purposeNote?.trim() ||
       input.messagingProfileId?.trim() ||
-      input.campaignId?.trim()
+      input.campaignId?.trim() ||
+      input.connectionId?.trim() ||
+      input.connectionName?.trim() ||
+      (input.voiceForwardingEnabled && input.voiceForwardsTo?.trim()) ||
+      input.productOverride?.trim() ||
+      input.assignedOwnerLabel?.trim() ||
+      input.purposeNote?.trim()
   );
 
   if (!hasActiveRouting) {
     return "available";
+  }
+
+  if (isPurchasedWithinDays(input.purchasedAt, 30, nowMs)) {
+    return "used";
   }
 
   return "idle_30d";

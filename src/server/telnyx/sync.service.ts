@@ -440,6 +440,7 @@ export async function runTelnyxSync(options?: {
             {
               webhookUrl,
               profileName,
+              connectionName: n.connection_name ?? null,
               tags: n.tags,
               customerReference:
                 n.customer_reference ?? voice?.customer_reference ?? null,

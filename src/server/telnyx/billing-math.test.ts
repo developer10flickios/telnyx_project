@@ -363,8 +363,23 @@ describe("Product Cost Attribution & Cost Optimizer", () => {
       callCount30d: 0,
     });
 
+    // Brand-new spare number (< 30d old) should NOT be flagged for deletion yet
+    const brandNewSpare = makeMockNumber({
+      phoneDigits: "12062220003",
+      phoneNumber: "+12062220003",
+      product: "Unassigned",
+      usageStatus: "available",
+      activityBucket: "never",
+      purchasedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+      messagingProfileId: null,
+      doNotRelease: false,
+      outboundCount30d: 0,
+      inboundCount30d: 0,
+      callCount30d: 0,
+    });
+
     const opt = computeCostOptimizations({
-      liveNumbers: [activeWithCnam, idleUnlockedWithBoth],
+      liveNumbers: [activeWithCnam, idleUnlockedWithBoth, brandNewSpare],
       autoRecharge: {
         id: "ar-1",
         enabled: true,

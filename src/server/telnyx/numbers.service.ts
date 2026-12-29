@@ -226,6 +226,7 @@ export async function listPhoneNumbersInventory(): Promise<{
       {
         webhookUrl: doc.webhookUrl,
         profileName: doc.profileName,
+        connectionName: doc.connectionName,
         tags: [...(doc.telnyxTags ?? []), ...(doc.customTags ?? [])],
         customerReference: doc.customerReference,
       },
@@ -239,10 +240,14 @@ export async function listPhoneNumbersInventory(): Promise<{
       webhookUrl: doc.webhookUrl,
       messagingProfileId: doc.messagingProfileId,
       campaignId: doc.campaignId,
+      connectionId: doc.connectionId,
+      connectionName: doc.connectionName,
       voiceForwardingEnabled: doc.voiceForwardingEnabled,
       voiceForwardsTo: doc.voiceForwardsTo,
+      productOverride: doc.productOverride,
       assignedOwnerLabel: doc.assignedOwnerLabel,
       purposeNote: doc.purposeNote,
+      purchasedAt: doc.purchasedAt,
       lastUsedAt: doc.lastUsedAt,
     });
 

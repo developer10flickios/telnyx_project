@@ -128,6 +128,7 @@ async function buildNumberLookupMap() {
         {
           webhookUrl: n.webhookUrl,
           profileName: n.profileName,
+          connectionName: n.connectionName,
           tags: [...(n.telnyxTags ?? []), ...(n.customTags ?? [])],
           customerReference: n.customerReference,
         },

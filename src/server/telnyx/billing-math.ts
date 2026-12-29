@@ -871,19 +871,28 @@ export function computeCostOptimizations(params: {
   const unusedCfItems: CostOptimizationCandidate[] = [];
   const idleUnlockedItems: CostOptimizationCandidate[] = [];
 
+  const nowMs = Date.now();
+  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+
   for (const n of params.liveNumbers) {
     const cb = n.costBreakdown;
     const isZeroTraffic30d =
       n.outboundCount30d === 0 &&
       n.inboundCount30d === 0 &&
       n.callCount30d === 0;
+    const purchasedMs = n.purchasedAt ? new Date(n.purchasedAt).getTime() : 0;
+    const isRecentlyPurchased =
+      Number.isFinite(purchasedMs) &&
+      purchasedMs > 0 &&
+      purchasedMs <= nowMs + 86_400_000 &&
+      Math.max(0, nowMs - purchasedMs) <= thirtyDaysMs;
 
-    // 1. Idle 30d+ (or never-used unassigned) AND unlocked => candidate for safe release
+    // 1. Idle 30d+ (or unassigned 30d+ spare) AND unlocked AND not bought <30d ago => candidate for safe release
     if (
       !n.doNotRelease &&
+      !isRecentlyPurchased &&
       isZeroTraffic30d &&
-      (n.usageStatus === "idle_30d" ||
-        (n.usageStatus === "available" && n.activityBucket === "never"))
+      (n.usageStatus === "idle_30d" || n.usageStatus === "available")
     ) {
       const mrc = cb.totalMrc > 0 ? cb.totalMrc : n.monthlyCost ?? 1.0;
       idleUnlockedItems.push({

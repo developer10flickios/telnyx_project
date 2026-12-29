@@ -56,6 +56,7 @@ export async function listCampaignsOverview(): Promise<{
         {
           webhookUrl: num.webhookUrl,
           profileName: num.profileName,
+          connectionName: num.connectionName,
           tags: [...(num.telnyxTags ?? []), ...(num.customTags ?? [])],
           customerReference: num.customerReference,
         },

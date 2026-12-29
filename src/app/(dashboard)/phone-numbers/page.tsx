@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Cable,
   ChevronDown,
   ChevronUp,
   Download,
@@ -207,11 +208,107 @@ function PhoneNumbersContent() {
   }, [summary?.byTag]);
 
   const campaignOptions = useMemo(() => {
-    const set = new Set(
-      allRows.map((r) => r.campaignId).filter((c): c is string => Boolean(c))
-    );
-    return [...set].sort();
+    const map = new Map<string, { name: string | null; count: number }>();
+    for (const r of allRows) {
+      if (!r.campaignId) continue;
+      const prev = map.get(r.campaignId);
+      map.set(r.campaignId, {
+        name: prev?.name || r.campaignName || null,
+        count: (prev?.count ?? 0) + 1,
+      });
+    }
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [allRows]);
+
+  const filterMetaCounts = useMemo(() => {
+    let noCampaign = 0;
+    let noProfile = 0;
+    const byProfile = new Map<string, { name: string; count: number }>();
+    let used_24h = 0;
+    let used_7d = 0;
+    let used_30d = 0;
+    let idle_30d_plus = 0;
+    let never = 0;
+    let protectedCount = 0;
+    let unlockedCount = 0;
+    let forwarding = 0;
+    let noForwarding = 0;
+    let sipConnection = 0;
+    let anyVoice = 0;
+    let noVoice = 0;
+    let localType = 0;
+    let tollFreeType = 0;
+    let unmarkedCount = 0;
+
+    for (const p of profilesQ.data?.profiles ?? []) {
+      byProfile.set(p.profileId, { name: p.name, count: 0 });
+    }
+
+    for (const r of allRows) {
+      if (!r.campaignId) noCampaign += 1;
+      if (!r.messagingProfileId) {
+        noProfile += 1;
+      } else {
+        const prev = byProfile.get(r.messagingProfileId);
+        byProfile.set(r.messagingProfileId, {
+          name: prev?.name || r.profileName || r.messagingProfileId,
+          count: (prev?.count ?? 0) + 1,
+        });
+      }
+
+      if (r.activityBucket === "used_24h") used_24h += 1;
+      else if (r.activityBucket === "used_7d") used_7d += 1;
+      else if (r.activityBucket === "used_30d") used_30d += 1;
+      else if (r.activityBucket === "idle_30d_plus") idle_30d_plus += 1;
+      else never += 1;
+
+      if (r.doNotRelease) protectedCount += 1;
+      else unlockedCount += 1;
+
+      const hasFwd = Boolean(r.voiceForwardingEnabled && r.voiceForwardsTo);
+      const hasConn = Boolean(
+        r.connectionId?.trim() || r.connectionName?.trim()
+      );
+      if (hasFwd) forwarding += 1;
+      else noForwarding += 1;
+      if (hasConn) sipConnection += 1;
+      if (hasFwd || hasConn) anyVoice += 1;
+      else noVoice += 1;
+
+      if (r.phoneNumberType === "toll_free") tollFreeType += 1;
+      else if (r.phoneNumberType === "local") localType += 1;
+
+      const rowTags = getMergedDisplayTags(r.telnyxTags, r.customTags);
+      const hasNote = Boolean(
+        r.purposeNote?.trim() || r.assignedOwnerLabel?.trim()
+      );
+      if (!hasNote && rowTags.length === 0) unmarkedCount += 1;
+    }
+
+    return {
+      noCampaign,
+      noProfile,
+      profiles: [...byProfile.entries()].sort((a, b) =>
+        a[1].name.localeCompare(b[1].name)
+      ),
+      used_24h,
+      used_7d,
+      used_30d,
+      idle_30d_plus,
+      never,
+      no_traffic_30d: idle_30d_plus + never,
+      protectedCount,
+      unlockedCount,
+      forwarding,
+      noForwarding,
+      sipConnection,
+      anyVoice,
+      noVoice,
+      localType,
+      tollFreeType,
+      unmarkedCount,
+    };
+  }, [allRows, profilesQ.data?.profiles]);
 
   const hasActiveFilters =
     productFilter !== "all" ||
@@ -224,6 +321,9 @@ function PhoneNumbersContent() {
     activityFilter !== "all" ||
     typeFilter !== "all" ||
     Boolean(search.trim());
+
+  const hasReleasedFilters =
+    productFilter !== "all" || tagFilter !== "all" || Boolean(search.trim());
 
   const resetAllFilters = () => {
     setSearch("");
@@ -238,13 +338,9 @@ function PhoneNumbersContent() {
     setTypeFilter("all");
   };
 
-  const filteredRows = useMemo(() => {
+  const baseFilteredRows = useMemo(() => {
     const needle = search.trim().toLowerCase();
     const list = allRows.filter((r) => {
-      if (view === "used" && r.usageStatus !== "used") return false;
-      if (view === "available" && r.usageStatus !== "available") return false;
-      if (view === "idle_30d" && r.usageStatus !== "idle_30d") return false;
-
       if (productFilter !== "all" && r.product !== productFilter) return false;
 
       const rowTags = getMergedDisplayTags(r.telnyxTags, r.customTags);
@@ -286,23 +382,30 @@ function PhoneNumbersContent() {
       if (lockFilter === "protected" && !r.doNotRelease) return false;
       if (lockFilter === "unlocked" && r.doNotRelease) return false;
 
-      if (
-        forwardingFilter === "enabled" &&
-        !(r.voiceForwardingEnabled && r.voiceForwardsTo)
-      ) {
-        return false;
-      }
-      if (
-        forwardingFilter === "disabled" &&
-        r.voiceForwardingEnabled &&
-        r.voiceForwardsTo
+      const hasFwd = Boolean(r.voiceForwardingEnabled && r.voiceForwardsTo);
+      const hasConn = Boolean(
+        r.connectionId?.trim() || r.connectionName?.trim()
+      );
+      if (forwardingFilter === "enabled" && !hasFwd) return false;
+      if (forwardingFilter === "disabled" && hasFwd) return false;
+      if (forwardingFilter === "has_connection" && !hasConn) return false;
+      if (forwardingFilter === "any_voice" && !hasFwd && !hasConn) return false;
+      if (forwardingFilter === "no_voice" && (hasFwd || hasConn)) return false;
+
+      if (activityFilter === "no_traffic_30d") {
+        if (
+          r.activityBucket !== "idle_30d_plus" &&
+          r.activityBucket !== "never"
+        ) {
+          return false;
+        }
+      } else if (
+        activityFilter !== "all" &&
+        r.activityBucket !== activityFilter
       ) {
         return false;
       }
 
-      if (activityFilter !== "all" && r.activityBucket !== activityFilter) {
-        return false;
-      }
       if (typeFilter !== "all" && r.phoneNumberType !== typeFilter) {
         return false;
       }
@@ -322,6 +425,8 @@ function PhoneNumbersContent() {
         r.campaignName,
         r.profileName,
         r.messagingProfileId,
+        r.connectionName,
+        r.connectionId,
         r.webhookUrl,
         r.customerReference,
         ...rowTags,
@@ -376,7 +481,6 @@ function PhoneNumbersContent() {
     return list;
   }, [
     allRows,
-    view,
     search,
     productFilter,
     tagFilter,
@@ -389,6 +493,44 @@ function PhoneNumbersContent() {
     typeFilter,
     sortBy,
   ]);
+
+  const tabCounts = useMemo(() => {
+    if (!hasActiveFilters && summary) {
+      return {
+        total: summary.total,
+        used: summary.used,
+        available: summary.available,
+        idle_30d: summary.idle_30d,
+      };
+    }
+    let used = 0;
+    let available = 0;
+    let idle_30d = 0;
+    for (const r of baseFilteredRows) {
+      if (r.usageStatus === "used") used += 1;
+      else if (r.usageStatus === "available") available += 1;
+      else idle_30d += 1;
+    }
+    return {
+      total: baseFilteredRows.length,
+      used,
+      available,
+      idle_30d,
+    };
+  }, [baseFilteredRows, hasActiveFilters, summary]);
+
+  const filteredRows = useMemo(() => {
+    if (view === "used") {
+      return baseFilteredRows.filter((r) => r.usageStatus === "used");
+    }
+    if (view === "available") {
+      return baseFilteredRows.filter((r) => r.usageStatus === "available");
+    }
+    if (view === "idle_30d") {
+      return baseFilteredRows.filter((r) => r.usageStatus === "idle_30d");
+    }
+    return baseFilteredRows;
+  }, [baseFilteredRows, view]);
 
   const filteredReleasedRows = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -444,11 +586,47 @@ function PhoneNumbersContent() {
   );
 
   const handleExport = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (view === "released") {
+      downloadCsv(
+        `telnyx-released-numbers-${today}.csv`,
+        [
+          "Phone Number",
+          "Released At",
+          "Released By",
+          "Release Reason",
+          "Previous Project",
+          "Tags",
+          "Owner",
+          "Usage Note",
+          "10DLC Campaign ID",
+          "Voice / SIP Connection",
+          "Last Used Before Release",
+        ],
+        filteredReleasedRows.map((r) => [
+          r.phoneNumber,
+          r.releasedAt,
+          r.releasedByEmail,
+          r.releaseReason,
+          r.snapshot?.product,
+          getMergedDisplayTags(r.snapshot?.tags, []).join("; "),
+          r.snapshot?.assignedOwnerLabel,
+          r.snapshot?.purposeNote,
+          r.snapshot?.campaignId,
+          r.snapshot?.connectionName,
+          r.snapshot?.lastUsedAt,
+        ])
+      );
+      return;
+    }
+
     downloadCsv(
-      `telnyx-phone-numbers-${new Date().toISOString().slice(0, 10)}.csv`,
+      `telnyx-phone-numbers-${today}.csv`,
       [
         "Phone Number",
         "Usage Status",
+        "Activity Bucket",
+        "Purchased At",
         "Protected",
         "Project / Product",
         "Tags",
@@ -456,6 +634,7 @@ function PhoneNumbersContent() {
         "Usage Note",
         "10DLC Campaign ID",
         "Messaging Profile",
+        "Voice / SIP Connection",
         "Webhook URL",
         "Voice Forwarding To",
         "CNAM Caller ID",
@@ -474,6 +653,8 @@ function PhoneNumbersContent() {
       filteredRows.map((r) => [
         r.phoneNumber,
         r.usageStatus,
+        r.activityBucket,
+        r.purchasedAt,
         r.doNotRelease ? "YES" : "NO",
         r.product,
         getMergedDisplayTags(r.telnyxTags, r.customTags).join("; "),
@@ -481,6 +662,7 @@ function PhoneNumbersContent() {
         r.purposeNote,
         r.campaignId,
         r.profileName,
+        r.connectionName || r.connectionId,
         r.webhookUrl,
         r.voiceForwardsTo,
         r.cnamListingEnabled ? r.cnamListingDetails || "ENABLED" : "OFF",
@@ -527,7 +709,11 @@ function PhoneNumbersContent() {
           </Button>
           <Button size="sm" variant="outline" onClick={handleExport}>
             <Download className="h-3.5 w-3.5" />
-            Export CSV ({filteredRows.length})
+            Export CSV (
+            {view === "released"
+              ? filteredReleasedRows.length
+              : filteredRows.length}
+            )
           </Button>
           <Button size="sm" onClick={() => setBuyOpen(true)}>
             <Plus className="h-3.5 w-3.5" />
@@ -540,19 +726,37 @@ function PhoneNumbersContent() {
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card p-1.5">
         {(
           [
-            { id: "all", label: `All Live (${summary?.total ?? 0})` },
-            { id: "used", label: `Used (${summary?.used ?? 0})` },
+            {
+              id: "all",
+              label: `All Live (${tabCounts.total}${
+                hasActiveFilters && summary ? `/${summary.total}` : ""
+              })`,
+            },
+            {
+              id: "used",
+              label: `Used (${tabCounts.used}${
+                hasActiveFilters && summary ? `/${summary.used}` : ""
+              })`,
+            },
             {
               id: "available",
-              label: `Available Pool (${summary?.available ?? 0})`,
+              label: `Available Pool (${tabCounts.available}${
+                hasActiveFilters && summary ? `/${summary.available}` : ""
+              })`,
             },
             {
               id: "idle_30d",
-              label: `Idle 30d+ (${summary?.idle_30d ?? 0})`,
+              label: `Idle 30d+ (${tabCounts.idle_30d}${
+                hasActiveFilters && summary ? `/${summary.idle_30d}` : ""
+              })`,
             },
             {
               id: "released",
-              label: `Released History (${summary?.releasedCount ?? 0})`,
+              label: `Released History (${
+                hasReleasedFilters
+                  ? `${filteredReleasedRows.length}/${summary?.releasedCount ?? 0}`
+                  : summary?.releasedCount ?? 0
+              })`,
             },
           ] as const
         ).map((t) => (
@@ -787,7 +991,48 @@ function PhoneNumbersContent() {
       ) : null}
 
       {/* Multi-Filter Toolbar */}
-      {view !== "released" ? (
+      {view === "released" ? (
+        <Card className="p-4">
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-4">
+            <div className="sm:col-span-2">
+              <Label>Search Released History</Label>
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Number, Released By, Reason, Previous Project, Tag, Note…"
+              />
+            </div>
+            <div>
+              <Label>Tag Filter</Label>
+              <Select
+                value={tagFilter}
+                onChange={(e) => setTagFilter(e.target.value)}
+              >
+                <option value="all">All Tags</option>
+                <option value="__untagged__">Untagged Numbers</option>
+                {tagOptions.map(([tg, cnt]) => (
+                  <option key={tg} value={tg}>
+                    #{tg} ({cnt})
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex items-end">
+              {hasActiveFilters ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={resetAllFilters}
+                  className="w-full"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset Filters
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </Card>
+      ) : (
         <Card className="p-4 space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
             <div className="sm:col-span-2">
@@ -795,7 +1040,7 @@ function PhoneNumbersContent() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Number, Project, Tag, Note, Owner, Campaign ID, Webhook, SMS…"
+                placeholder="Number, Project, Tag, Note, Owner, Campaign, SIP Connection, Webhook, SMS…"
               />
             </div>
 
@@ -831,7 +1076,7 @@ function PhoneNumbersContent() {
                   Missing Note ({summary?.unnotedCount ?? 0})
                 </option>
                 <option value="unmarked">
-                  Unmarked (No Tag &amp; No Note)
+                  Unmarked — No Tag &amp; No Note ({filterMetaCounts.unmarkedCount})
                 </option>
               </Select>
             </div>
@@ -843,10 +1088,12 @@ function PhoneNumbersContent() {
                 onChange={(e) => setCampaignFilter(e.target.value)}
               >
                 <option value="all">All Campaigns</option>
-                <option value="none">No 10DLC Campaign</option>
-                {campaignOptions.map((cid) => (
+                <option value="none">
+                  No 10DLC Campaign ({filterMetaCounts.noCampaign})
+                </option>
+                {campaignOptions.map(([cid, info]) => (
                   <option key={cid} value={cid}>
-                    {cid} ({summary?.byCampaign?.[cid] ?? 0})
+                    {info.name ? `${cid} — ${info.name}` : cid} ({info.count})
                   </option>
                 ))}
               </Select>
@@ -859,10 +1106,12 @@ function PhoneNumbersContent() {
                 onChange={(e) => setProfileFilter(e.target.value)}
               >
                 <option value="all">All Profiles</option>
-                <option value="none">No Profile Attached</option>
-                {(profilesQ.data?.profiles ?? []).map((p) => (
-                  <option key={p.profileId} value={p.profileId}>
-                    {p.name}
+                <option value="none">
+                  No Profile Attached ({filterMetaCounts.noProfile})
+                </option>
+                {filterMetaCounts.profiles.map(([pid, info]) => (
+                  <option key={pid} value={pid}>
+                    {info.name} ({info.count})
                   </option>
                 ))}
               </Select>
@@ -875,11 +1124,24 @@ function PhoneNumbersContent() {
                 onChange={(e) => setActivityFilter(e.target.value)}
               >
                 <option value="all">All Activity</option>
-                <option value="used_24h">Active &lt; 24 hours</option>
-                <option value="used_7d">Active 1–7 days</option>
-                <option value="used_30d">Active 8–30 days</option>
-                <option value="idle_30d_plus">Idle 30+ days</option>
-                <option value="never">No Known Traffic</option>
+                <option value="used_24h">
+                  Active &lt; 24 hours ({filterMetaCounts.used_24h})
+                </option>
+                <option value="used_7d">
+                  Active 1–7 days ({filterMetaCounts.used_7d})
+                </option>
+                <option value="used_30d">
+                  Active 8–30 days ({filterMetaCounts.used_30d})
+                </option>
+                <option value="no_traffic_30d">
+                  No Traffic in 30+ Days ({filterMetaCounts.no_traffic_30d})
+                </option>
+                <option value="idle_30d_plus">
+                  Last Used &gt; 30 Days Ago ({filterMetaCounts.idle_30d_plus})
+                </option>
+                <option value="never">
+                  Never Used / No Synced Traffic ({filterMetaCounts.never})
+                </option>
               </Select>
             </div>
 
@@ -890,20 +1152,37 @@ function PhoneNumbersContent() {
                 onChange={(e) => setLockFilter(e.target.value)}
               >
                 <option value="all">All Numbers</option>
-                <option value="protected">Protected (Locked)</option>
-                <option value="unlocked">Unlocked (Releasable)</option>
+                <option value="protected">
+                  Protected / Locked ({filterMetaCounts.protectedCount})
+                </option>
+                <option value="unlocked">
+                  Unlocked / Releasable ({filterMetaCounts.unlockedCount})
+                </option>
               </Select>
             </div>
 
             <div>
-              <Label>Voice Call Forwarding</Label>
+              <Label>Voice &amp; SIP Routing</Label>
               <Select
                 value={forwardingFilter}
                 onChange={(e) => setForwardingFilter(e.target.value)}
               >
-                <option value="all">All Voice Settings</option>
-                <option value="enabled">Forwarding Active</option>
-                <option value="disabled">Forwarding Disabled</option>
+                <option value="all">All Voice &amp; SIP Settings</option>
+                <option value="enabled">
+                  Call Forwarding Active ({filterMetaCounts.forwarding})
+                </option>
+                <option value="has_connection">
+                  Voice / SIP Connection ({filterMetaCounts.sipConnection})
+                </option>
+                <option value="any_voice">
+                  Any Voice Routing — Fwd or SIP ({filterMetaCounts.anyVoice})
+                </option>
+                <option value="no_voice">
+                  No Voice / SIP Routing ({filterMetaCounts.noVoice})
+                </option>
+                <option value="disabled">
+                  Call Forwarding Disabled ({filterMetaCounts.noForwarding})
+                </option>
               </Select>
             </div>
 
@@ -914,8 +1193,12 @@ function PhoneNumbersContent() {
                 onChange={(e) => setTypeFilter(e.target.value)}
               >
                 <option value="all">All Types</option>
-                <option value="local">Local</option>
-                <option value="toll_free">Toll-Free</option>
+                <option value="local">
+                  Local ({filterMetaCounts.localType})
+                </option>
+                <option value="toll_free">
+                  Toll-Free ({filterMetaCounts.tollFreeType})
+                </option>
               </Select>
             </div>
 
@@ -955,7 +1238,7 @@ function PhoneNumbersContent() {
             </div>
           </div>
         </Card>
-      ) : null}
+      )}
 
       {/* Bulk Mark & Safe Release Banner */}
       {view !== "released" && allSelectedRows.length > 0 ? (
@@ -1122,7 +1405,7 @@ function PhoneNumbersContent() {
                       Project, Tags &amp; Usage Note
                     </th>
                     <th className="px-3 py-2.5 font-medium">
-                      10DLC Campaign &amp; Profile
+                      10DLC, Profile &amp; Voice/SIP
                     </th>
                     <th className="px-3 py-2.5 font-medium">
                       Sent / Recv / Calls
@@ -1283,7 +1566,7 @@ function PhoneNumbersContent() {
                           ) : null}
                         </td>
 
-                        <td className="max-w-[230px] px-3.5 py-3.5">
+                        <td className="max-w-[235px] px-3.5 py-3.5">
                           {r.campaignId ? (
                             <div className="font-mono text-xs font-semibold text-primary">
                               {r.campaignId}
@@ -1296,6 +1579,17 @@ function PhoneNumbersContent() {
                           <div className="mt-0.5 truncate text-xs font-medium text-muted-foreground">
                             {r.profileName || "No Messaging Profile"}
                           </div>
+                          {r.connectionName || r.connectionId ? (
+                            <div
+                              title={`Voice / SIP Connection: ${r.connectionName || r.connectionId}`}
+                              className="mt-1 inline-flex max-w-full items-center gap-1 truncate rounded bg-indigo-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300"
+                            >
+                              <Cable className="h-3 w-3 shrink-0" />
+                              <span className="truncate">
+                                {r.connectionName || r.connectionId}
+                              </span>
+                            </div>
+                          ) : null}
                         </td>
 
                         <td className="px-3.5 py-3.5 font-mono text-[13.5px]">
@@ -1318,7 +1612,11 @@ function PhoneNumbersContent() {
                             {formatRelativeAge(r.lastUsedAt)}
                           </div>
                           <div className="text-xs font-medium text-muted-foreground">
-                            {formatDateTime(r.lastUsedAt)}
+                            {r.lastUsedAt
+                              ? formatDateTime(r.lastUsedAt)
+                              : r.purchasedAt
+                                ? `Bought ${formatRelativeAge(r.purchasedAt)}`
+                                : "—"}
                           </div>
                           {r.lastUsedChannel ? (
                             <Badge variant="outline" className="mt-1">

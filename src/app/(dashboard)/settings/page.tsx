@@ -307,6 +307,9 @@ export default function SettingsAndProfilesPage() {
                   >
                     <option value="webhook_url">Webhook URL contains</option>
                     <option value="profile_name">Profile Name contains</option>
+                    <option value="connection_name">
+                      Voice / SIP Connection Name contains
+                    </option>
                     <option value="tag">Telnyx Tag contains</option>
                     <option value="customer_reference">
                       Customer Reference contains

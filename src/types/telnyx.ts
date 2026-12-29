@@ -240,7 +240,12 @@ export interface TelnyxProfileRow {
 export interface ProductClassificationRule {
   id: string;
   productName: string;
-  matchField: "webhook_url" | "profile_name" | "tag" | "customer_reference";
+  matchField:
+    | "webhook_url"
+    | "profile_name"
+    | "connection_name"
+    | "tag"
+    | "customer_reference";
   pattern: string;
   priority: number;
   enabled: boolean;
