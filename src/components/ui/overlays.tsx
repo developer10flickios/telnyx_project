@@ -8,6 +8,7 @@ export function Dialog({
   open,
   onClose,
   title,
+  titleContent,
   description,
   children,
   maxWidthClass = "max-w-xl",
@@ -15,6 +16,7 @@ export function Dialog({
   open: boolean;
   onClose: () => void;
   title: string;
+  titleContent?: ReactNode;
   description?: string;
   children: ReactNode;
   maxWidthClass?: string;
@@ -47,8 +49,8 @@ export function Dialog({
       >
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-card/95 px-6 py-4 backdrop-blur">
           <div>
-            <h2 className="text-lg font-bold tracking-tight text-foreground">
-              {title}
+            <h2 className="flex flex-wrap items-center gap-1.5 text-lg font-bold tracking-tight text-foreground">
+              {titleContent ?? title}
             </h2>
             {description ? (
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
@@ -75,6 +77,7 @@ export function Sheet({
   open,
   onClose,
   title,
+  titleContent,
   subtitle,
   children,
   widthClass = "max-w-3xl",
@@ -82,6 +85,7 @@ export function Sheet({
   open: boolean;
   onClose: () => void;
   title: string;
+  titleContent?: ReactNode;
   subtitle?: string;
   children: ReactNode;
   widthClass?: string;
@@ -114,8 +118,8 @@ export function Sheet({
       >
         <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-4">
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-bold tracking-tight text-foreground">
-              {title}
+            <h2 className="flex flex-wrap items-center gap-1.5 text-lg font-bold tracking-tight text-foreground">
+              {titleContent ?? title}
             </h2>
             {subtitle ? (
               <p className="mt-1 truncate text-[13.5px] font-medium text-muted-foreground">

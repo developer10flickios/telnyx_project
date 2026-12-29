@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
+import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import {
   DeliveryStatusBadge,
   DirectionBadge,
@@ -10,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/overlays";
 import { Badge, Skeleton } from "@/components/ui/surface";
-import { formatDateTime, formatPhoneDisplay, formatUsd } from "@/lib/utils";
+import { formatDateTime, formatUsd } from "@/lib/utils";
 
 export function MessageInspectorSheet({
   messageId,
@@ -94,13 +95,13 @@ export function MessageInspectorSheet({
                 <div>
                   <dt className="text-xs font-semibold text-muted-foreground">From</dt>
                   <dd className="mt-0.5 font-mono font-semibold text-foreground">
-                    {formatPhoneDisplay(archived.from)}
+                    <CopyablePhone value={archived.from} />
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs font-semibold text-muted-foreground">To</dt>
                   <dd className="mt-0.5 font-mono font-semibold text-foreground">
-                    {formatPhoneDisplay(archived.to)}
+                    <CopyablePhone value={archived.to} />
                   </dd>
                 </div>
                 <div>

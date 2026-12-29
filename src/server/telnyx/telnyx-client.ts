@@ -639,8 +639,16 @@ export const telnyxClient = {
     name: string;
     webhookUrl?: string | null;
     webhookFailoverUrl?: string | null;
+    whitelistedDestinations?: string[];
     tcrCampaignId?: string | null;
   }) {
+    const destinations =
+      Array.isArray(params.whitelistedDestinations) &&
+      params.whitelistedDestinations.length > 0
+        ? params.whitelistedDestinations
+            .map((d) => String(d).trim().toUpperCase())
+            .filter(Boolean)
+        : ["US", "CA"];
     const res = await telnyxRequest<{ data?: any }>("/messaging_profiles", {
       method: "POST",
       body: {
@@ -649,7 +657,7 @@ export const telnyxClient = {
         webhook_url: params.webhookUrl?.trim() || "",
         webhook_failover_url: params.webhookFailoverUrl?.trim() || "",
         webhook_api_version: "2",
-        whitelisted_destinations: ["US", "CA"],
+        whitelisted_destinations: destinations,
         ...(params.tcrCampaignId?.trim()
           ? { tcr_campaign_id: params.tcrCampaignId.trim() }
           : {}),
@@ -665,20 +673,35 @@ export const telnyxClient = {
       enabled?: boolean;
       webhookUrl?: string | null;
       webhookFailoverUrl?: string | null;
+      whitelistedDestinations?: string[];
+      tcrCampaignId?: string | null;
     }
   ) {
+    const destinations =
+      Array.isArray(params.whitelistedDestinations) &&
+      params.whitelistedDestinations.length > 0
+        ? params.whitelistedDestinations
+            .map((d) => String(d).trim().toUpperCase())
+            .filter(Boolean)
+        : undefined;
     const res = await telnyxRequest<{ data?: any }>(
       `/messaging_profiles/${encodeURIComponent(profileId)}`,
       {
         method: "PATCH",
         body: {
-          ...(params.name !== undefined ? { name: params.name } : {}),
+          ...(params.name !== undefined ? { name: params.name.trim() } : {}),
           ...(params.enabled !== undefined ? { enabled: params.enabled } : {}),
           ...(params.webhookUrl !== undefined
-            ? { webhook_url: params.webhookUrl || "" }
+            ? { webhook_url: params.webhookUrl?.trim() || "" }
             : {}),
           ...(params.webhookFailoverUrl !== undefined
-            ? { webhook_failover_url: params.webhookFailoverUrl || "" }
+            ? { webhook_failover_url: params.webhookFailoverUrl?.trim() || "" }
+            : {}),
+          ...(destinations
+            ? { whitelisted_destinations: destinations }
+            : {}),
+          ...(params.tcrCampaignId !== undefined
+            ? { tcr_campaign_id: params.tcrCampaignId?.trim() || null }
             : {}),
         },
       }

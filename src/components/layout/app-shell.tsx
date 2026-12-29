@@ -20,6 +20,7 @@ import {
   Settings2,
   ShieldCheck,
   Sun,
+  Waypoints,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -61,6 +62,11 @@ const NAV_SECTIONS = [
         icon: Phone,
       },
       {
+        href: "/messaging-profiles",
+        title: "Messaging Profiles",
+        icon: Waypoints,
+      },
+      {
         href: "/campaigns",
         title: "10DLC Campaigns",
         icon: ShieldCheck,
@@ -92,7 +98,7 @@ const NAV_SECTIONS = [
       },
       {
         href: "/settings",
-        title: "Profiles, Rules & Sync",
+        title: "Rules & Sync Settings",
         icon: Settings2,
       },
     ],

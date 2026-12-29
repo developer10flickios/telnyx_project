@@ -234,7 +234,18 @@ export interface TelnyxProfileRow {
   autoProduct: string;
   linkedNumbersCount: number;
   linkedNumbers: string[];
+  productBreakdown?: Record<string, number>;
   updatedAt: string | null;
+}
+
+export interface TelnyxProfilesSummary {
+  totalProfiles: number;
+  enabledProfiles: number;
+  disabledProfiles: number;
+  withWebhookCount: number;
+  withFailoverCount: number;
+  totalLinkedNumbers: number;
+  unlinkedLiveNumbers: number;
 }
 
 export interface ProductClassificationRule {

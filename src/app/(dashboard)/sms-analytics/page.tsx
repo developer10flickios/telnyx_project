@@ -21,6 +21,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import { useInspector } from "@/components/telnyx/inspector-context";
 import { SendTestSmsDialog } from "@/components/telnyx/send-test-sms-dialog";
 import {
@@ -556,9 +557,12 @@ function SmsAnalyticsContent() {
                       className="flex cursor-pointer items-center justify-between rounded-lg border border-border/70 px-3 py-2 hover:bg-accent/50"
                     >
                       <div className="min-w-0 pr-2">
-                        <p className="font-mono font-semibold">
-                          {formatPhoneDisplay(n.phoneNumber)}
-                        </p>
+                        <div className="font-mono font-semibold">
+                          <CopyablePhone
+                            value={n.phoneNumber}
+                            iconSize="xs"
+                          />
+                        </div>
                         <p className="text-[11px] font-medium text-muted-foreground">
                           {n.product}
                           {n.assignedOwnerLabel
@@ -614,8 +618,10 @@ function SmsAnalyticsContent() {
                     className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs hover:bg-accent/40"
                   >
                     <div>
-                      <span className="font-mono font-semibold">
-                        {formatPhoneDisplay(f.from)} → {formatPhoneDisplay(f.to)}
+                      <span className="inline-flex flex-wrap items-center gap-1.5 font-mono font-semibold">
+                        <CopyablePhone value={f.from} iconSize="xs" />
+                        <span className="text-muted-foreground">→</span>
+                        <CopyablePhone value={f.to} iconSize="xs" />
                       </span>
                       <span className="ml-2 text-muted-foreground">
                         ({f.product})
@@ -706,10 +712,13 @@ function SmsAnalyticsContent() {
                       <td className="px-4 py-3.5">
                         <DeliveryStatusBadge status={m.deliveryStatus} />
                       </td>
-                      <td className="px-4 py-3.5 font-mono text-[13px] font-medium">
-                        <div>{formatPhoneDisplay(m.from)}</div>
-                        <div className="text-muted-foreground">
-                          → {formatPhoneDisplay(m.to)}
+                      <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[13px] font-medium">
+                        <div>
+                          <CopyablePhone value={m.from} iconSize="xs" />
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-muted-foreground">
+                          <span>→</span>
+                          <CopyablePhone value={m.to} iconSize="xs" />
                         </div>
                       </td>
                       <td className="max-w-[240px] px-4 py-3.5">

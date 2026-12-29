@@ -14,6 +14,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import { useInspector } from "@/components/telnyx/inspector-context";
 import { QuickMarkDialog } from "@/components/telnyx/quick-mark-dialog";
 import { KpiStatCard } from "@/components/telnyx/status-pills";
@@ -689,13 +690,11 @@ function CampaignsContent() {
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => inspectNumber(num)}
-                              className="font-mono font-semibold text-primary hover:underline cursor-pointer"
-                            >
-                              {formatPhoneDisplay(num)}
-                            </button>
+                            <CopyablePhone
+                              value={num}
+                              onClickNumber={() => inspectNumber(num)}
+                              textClassName="font-semibold text-primary"
+                            />
                             {numRow ? (
                               <Badge variant="outline">{numRow.product}</Badge>
                             ) : null}

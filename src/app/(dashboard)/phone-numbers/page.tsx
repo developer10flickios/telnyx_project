@@ -18,6 +18,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { BuyNumberDialog } from "@/components/telnyx/buy-number-dialog";
+import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import { useInspector } from "@/components/telnyx/inspector-context";
 import { QuickMarkDialog } from "@/components/telnyx/quick-mark-dialog";
 import { ReleaseNumberDialog } from "@/components/telnyx/release-number-dialog";
@@ -37,7 +38,6 @@ import {
   cn,
   downloadCsv,
   formatDateTime,
-  formatPhoneDisplay,
   formatRelativeAge,
   formatUsd,
   matchesPhoneSearch,
@@ -72,7 +72,9 @@ function PhoneNumbersContent() {
   const [campaignFilter, setCampaignFilter] = useState(
     () => searchParams.get("campaign") ?? "all"
   );
-  const [profileFilter, setProfileFilter] = useState("all");
+  const [profileFilter, setProfileFilter] = useState(
+    () => searchParams.get("profile") ?? "all"
+  );
   const [lockFilter, setLockFilter] = useState("all");
   const [forwardingFilter, setForwardingFilter] = useState("all");
   const [activityFilter, setActivityFilter] = useState("all");
@@ -1299,7 +1301,9 @@ function PhoneNumbersContent() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
                   <tr>
-                    <th className="px-4 py-2.5 font-medium">Phone Number</th>
+                    <th className="whitespace-nowrap px-4 py-2.5 font-medium">
+                      Phone Number
+                    </th>
                     <th className="px-4 py-2.5 font-medium">Released At</th>
                     <th className="px-4 py-2.5 font-medium">Released By</th>
                     <th className="px-4 py-2.5 font-medium">Reason</th>
@@ -1319,8 +1323,8 @@ function PhoneNumbersContent() {
                     );
                     return (
                       <tr key={r.phoneDigits}>
-                        <td className="px-4 py-3 font-mono font-semibold">
-                          {formatPhoneDisplay(r.phoneNumber)}
+                        <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold">
+                          <CopyablePhone value={r.phoneNumber} />
                         </td>
                         <td className="px-4 py-3">
                           {formatDateTime(r.releasedAt)}
@@ -1399,7 +1403,9 @@ function PhoneNumbersContent() {
                         }}
                       />
                     </th>
-                    <th className="px-3 py-2.5 font-medium">Phone Number</th>
+                    <th className="whitespace-nowrap px-3.5 py-2.5 font-medium">
+                      Phone Number
+                    </th>
                     <th className="px-3 py-2.5 font-medium">Status</th>
                     <th className="px-3 py-2.5 font-medium">
                       Project, Tags &amp; Usage Note
@@ -1455,12 +1461,12 @@ function PhoneNumbersContent() {
                           />
                         </td>
 
-                        <td className="px-3.5 py-3.5">
-                          <div className="font-mono text-[14.5px] font-semibold text-foreground">
-                            {formatPhoneDisplay(r.phoneNumber)}
+                        <td className="whitespace-nowrap px-3.5 py-3.5">
+                          <div className="text-[14.5px] font-semibold text-foreground">
+                            <CopyablePhone value={r.phoneNumber} />
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs font-medium text-muted-foreground">
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 whitespace-normal">
+                            <span className="whitespace-nowrap text-xs font-medium text-muted-foreground">
                               {r.phoneNumberType || "local"} ·{" "}
                               {formatUsd(r.monthlyCost ?? 1)}/mo
                             </span>
@@ -1468,7 +1474,7 @@ function PhoneNumbersContent() {
                             (r.costBreakdown?.cnamMrc ?? 0) > 0 ? (
                               <Badge
                                 variant="warning"
-                                className="px-1.5 py-0 text-[10.5px]"
+                                className="whitespace-nowrap px-1.5 py-0 text-[10.5px]"
                               >
                                 CNAM $0.40
                               </Badge>
@@ -1559,9 +1565,12 @@ function PhoneNumbersContent() {
                           ) : null}
 
                           {r.voiceForwardingEnabled && r.voiceForwardsTo ? (
-                            <div className="mt-1.5 inline-flex items-center gap-1 font-mono text-xs font-semibold text-violet-700 dark:text-violet-300">
-                              <PhoneForwarded className="h-3.5 w-3.5" />
-                              {formatPhoneDisplay(r.voiceForwardsTo)}
+                            <div className="mt-1.5 inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs font-semibold text-violet-700 dark:text-violet-300">
+                              <PhoneForwarded className="h-3.5 w-3.5 shrink-0" />
+                              <CopyablePhone
+                                value={r.voiceForwardsTo}
+                                iconSize="xs"
+                              />
                             </div>
                           ) : null}
                         </td>
@@ -1631,8 +1640,20 @@ function PhoneNumbersContent() {
                               <span className="font-bold text-emerald-700 dark:text-emerald-300">
                                 IN:
                               </span>{" "}
-                              {r.lastInbound.text ||
-                                `From ${formatPhoneDisplay(r.lastInbound.from)} (${formatRelativeAge(r.lastInbound.at)})`}
+                              {r.lastInbound.text ? (
+                                r.lastInbound.text
+                              ) : (
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                                  <span>From</span>
+                                  <CopyablePhone
+                                    value={r.lastInbound.from}
+                                    iconSize="xs"
+                                  />
+                                  <span>
+                                    ({formatRelativeAge(r.lastInbound.at)})
+                                  </span>
+                                </span>
+                              )}
                             </div>
                           ) : null}
                           {r.lastOutbound?.at ? (
@@ -1640,8 +1661,20 @@ function PhoneNumbersContent() {
                               <span className="font-bold text-sky-700 dark:text-sky-300">
                                 OUT:
                               </span>{" "}
-                              {r.lastOutbound.text ||
-                                `To ${formatPhoneDisplay(r.lastOutbound.to)} (${formatRelativeAge(r.lastOutbound.at)})`}
+                              {r.lastOutbound.text ? (
+                                r.lastOutbound.text
+                              ) : (
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                                  <span>To</span>
+                                  <CopyablePhone
+                                    value={r.lastOutbound.to}
+                                    iconSize="xs"
+                                  />
+                                  <span>
+                                    ({formatRelativeAge(r.lastOutbound.at)})
+                                  </span>
+                                </span>
+                              )}
                             </div>
                           ) : null}
                           {!r.lastInbound?.at && !r.lastOutbound?.at ? (

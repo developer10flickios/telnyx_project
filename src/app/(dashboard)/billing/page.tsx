@@ -34,6 +34,7 @@ import {
   YAxis,
 } from "recharts";
 import { toast } from "sonner";
+import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import { useInspector } from "@/components/telnyx/inspector-context";
 import { ReleaseNumberDialog } from "@/components/telnyx/release-number-dialog";
 import {
@@ -60,7 +61,6 @@ import {
   downloadCsv,
   formatDurationSec,
   formatNumber,
-  formatPhoneDisplay,
   formatRelativeAge,
   formatUsd,
 } from "@/lib/utils";
@@ -1184,9 +1184,9 @@ export default function BillingAndPricingFlowPage() {
                           onClick={() => inspectNumber(r.phoneNumber)}
                           className="cursor-pointer transition-colors hover:bg-accent/45"
                         >
-                          <td className="px-4 py-3">
+                          <td className="whitespace-nowrap px-4 py-3">
                             <div className="font-mono font-semibold text-foreground">
-                              {formatPhoneDisplay(r.phoneNumber)}
+                              <CopyablePhone value={r.phoneNumber} />
                             </div>
                             <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                               <span>
@@ -1476,16 +1476,19 @@ export default function BillingAndPricingFlowPage() {
                             key={item.phoneDigits}
                             className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-2"
                           >
-                            <button
-                              type="button"
-                              onClick={() => inspectNumber(item.phoneNumber)}
-                              className="text-left font-mono font-semibold text-primary hover:underline cursor-pointer"
-                            >
-                              {formatPhoneDisplay(item.phoneNumber)}
-                              <span className="ml-1.5 font-sans font-normal text-muted-foreground">
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              <CopyablePhone
+                                value={item.phoneNumber}
+                                onClickNumber={() =>
+                                  inspectNumber(item.phoneNumber)
+                                }
+                                textClassName="font-semibold text-primary"
+                                iconSize="xs"
+                              />
+                              <span className="font-sans font-normal text-muted-foreground">
                                 ({item.product})
                               </span>
-                            </button>
+                            </div>
                             {isAdmin ? (
                               <Button
                                 size="sm"
@@ -1572,16 +1575,19 @@ export default function BillingAndPricingFlowPage() {
                             key={item.phoneDigits}
                             className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-2"
                           >
-                            <button
-                              type="button"
-                              onClick={() => inspectNumber(item.phoneNumber)}
-                              className="text-left font-mono font-semibold text-primary hover:underline cursor-pointer"
-                            >
-                              {formatPhoneDisplay(item.phoneNumber)}
-                              <span className="ml-1.5 font-sans font-normal text-muted-foreground">
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              <CopyablePhone
+                                value={item.phoneNumber}
+                                onClickNumber={() =>
+                                  inspectNumber(item.phoneNumber)
+                                }
+                                textClassName="font-semibold text-primary"
+                                iconSize="xs"
+                              />
+                              <span className="font-sans font-normal text-muted-foreground">
                                 ({item.product})
                               </span>
-                            </button>
+                            </div>
                             {isAdmin ? (
                               <Button
                                 size="sm"
@@ -1668,16 +1674,19 @@ export default function BillingAndPricingFlowPage() {
                             key={item.phoneDigits}
                             className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-2"
                           >
-                            <button
-                              type="button"
-                              onClick={() => inspectNumber(item.phoneNumber)}
-                              className="text-left font-mono font-semibold text-primary hover:underline cursor-pointer"
-                            >
-                              {formatPhoneDisplay(item.phoneNumber)}
-                              <span className="ml-1.5 font-sans font-normal text-muted-foreground">
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              <CopyablePhone
+                                value={item.phoneNumber}
+                                onClickNumber={() =>
+                                  inspectNumber(item.phoneNumber)
+                                }
+                                textClassName="font-semibold text-primary"
+                                iconSize="xs"
+                              />
+                              <span className="font-sans font-normal text-muted-foreground">
                                 ({formatUsd(item.monthlySavings)}/mo)
                               </span>
-                            </button>
+                            </div>
                             {isAdmin ? (
                               <Button
                                 size="sm"
@@ -1762,18 +1771,21 @@ export default function BillingAndPricingFlowPage() {
                 {formatUsd(confirmAction.monthlySavings)}/month (
                 {formatUsd(confirmAction.monthlySavings * 12)}/year)
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Target numbers ({confirmAction.phoneNumbers.length}):{" "}
-                <span className="font-mono">
-                  {confirmAction.phoneNumbers
-                    .slice(0, 8)
-                    .map((p) => formatPhoneDisplay(p))
-                    .join(", ")}
-                  {confirmAction.phoneNumbers.length > 8
-                    ? ` +${confirmAction.phoneNumbers.length - 8} more`
-                    : ""}
+              <div className="mt-1.5 text-xs text-muted-foreground">
+                <span>
+                  Target numbers ({confirmAction.phoneNumbers.length}):
                 </span>
-              </p>
+                <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-foreground">
+                  {confirmAction.phoneNumbers.slice(0, 8).map((p) => (
+                    <CopyablePhone key={p} value={p} iconSize="xs" />
+                  ))}
+                  {confirmAction.phoneNumbers.length > 8 ? (
+                    <span className="text-muted-foreground">
+                      +{confirmAction.phoneNumbers.length - 8} more
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             </div>
 
             <div className="flex justify-end gap-2">

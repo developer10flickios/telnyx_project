@@ -79,6 +79,9 @@ export async function PATCH(
     if (body?.campaignId !== undefined) {
       flags.push(`campaign=${body.campaignId || "none"}`);
     }
+    if (body?.messagingProfileId !== undefined) {
+      flags.push(`profile=${body.messagingProfileId || "none"}`);
+    }
 
     await recordAuditLog({
       actor: guard.actor,

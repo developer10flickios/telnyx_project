@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/form-controls";
 import { Dialog } from "@/components/ui/overlays";
@@ -114,9 +115,11 @@ export function ReleaseNumberDialog({
             <ul className="mt-1.5 max-h-32 list-disc space-y-1 overflow-y-auto pl-4">
               {riskWarnings.map((rw) => (
                 <li key={rw.phone}>
-                  <span className="font-mono font-semibold">
-                    {formatPhoneDisplay(rw.phone)}
-                  </span>
+                  <CopyablePhone
+                    value={rw.phone}
+                    iconSize="xs"
+                    className="font-semibold"
+                  />
                   : {rw.warnings.join("; ")}
                 </li>
               ))}
@@ -126,8 +129,12 @@ export function ReleaseNumberDialog({
 
         <div className="max-h-32 overflow-y-auto rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-xs">
           {(numbers ?? []).map((n) => (
-            <div key={n.phoneNumber} className="py-0.5">
-              {formatPhoneDisplay(n.phoneNumber)} — {n.product}
+            <div
+              key={n.phoneNumber}
+              className="flex flex-wrap items-center gap-1.5 py-0.5"
+            >
+              <CopyablePhone value={n.phoneNumber} iconSize="xs" />
+              <span>— {n.product}</span>
             </div>
           ))}
         </div>

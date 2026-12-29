@@ -1,13 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { ArrowRight, Plus, RefreshCw, Save, Trash2, Waypoints } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form-controls";
-import { Dialog } from "@/components/ui/overlays";
 import {
   Badge,
   Card,
@@ -18,32 +17,16 @@ import {
   Skeleton,
 } from "@/components/ui/surface";
 import { formatDateTime, formatNumber, formatUsd } from "@/lib/utils";
-import type {
-  ProductClassificationRule,
-  TelnyxProfileRow,
-} from "@/types/telnyx";
+import type { ProductClassificationRule } from "@/types/telnyx";
 
-export default function SettingsAndProfilesPage() {
+export default function SettingsPage() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"profiles" | "rules" | "sync" | "audit">(
-    "profiles"
-  );
-
-  // Create Profile modal
-  const [createProfOpen, setCreateProfOpen] = useState(false);
-  const [profName, setProfName] = useState("");
-  const [profWebhook, setProfWebhook] = useState("");
-  const [profFailover, setProfFailover] = useState("");
+  const [tab, setTab] = useState<"rules" | "sync" | "audit">("rules");
 
   // Rules draft state (falls back to loaded settings until edited)
   const [rulesDraft, setRulesDraft] = useState<
     ProductClassificationRule[] | null
   >(null);
-
-  const profilesQ = useQuery<{ profiles: TelnyxProfileRow[] }>({
-    queryKey: ["telnyx", "profiles"],
-    queryFn: async () => (await fetch("/api/telnyx/profiles")).json(),
-  });
 
   const settingsQ = useQuery({
     queryKey: ["telnyx", "settings"],
@@ -64,32 +47,6 @@ export default function SettingsAndProfilesPage() {
     const next = typeof updater === "function" ? updater(rules) : updater;
     setRulesDraft(next);
   };
-
-  const createProfileMut = useMutation({
-    mutationFn: async () => {
-      const res = await fetch("/api/telnyx/profiles", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: profName.trim(),
-          webhookUrl: profWebhook.trim() || null,
-          webhookFailoverUrl: profFailover.trim() || null,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Failed to create profile");
-      return data;
-    },
-    onSuccess: async () => {
-      toast.success("Created Telnyx Messaging Profile");
-      setCreateProfOpen(false);
-      setProfName("");
-      setProfWebhook("");
-      setProfFailover("");
-      await queryClient.invalidateQueries({ queryKey: ["telnyx", "profiles"] });
-    },
-    onError: (err: any) => toast.error(err?.message || "Creation failed"),
-  });
 
   const saveRulesMut = useMutation({
     mutationFn: async () => {
@@ -134,27 +91,34 @@ export default function SettingsAndProfilesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          Messaging Profiles, Rules & Sync
-        </h1>
-        <p className="mt-1 text-sm font-medium text-muted-foreground">
-          Manage Telnyx Messaging Profiles, configure automatic Convoia product
-          mapping rules, run deep MDR/CDR syncs, and review audit history.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            Rules, Sync & Webhook Settings
+          </h1>
+          <p className="mt-1 text-sm font-medium text-muted-foreground">
+            Configure automatic Convoia product classification rules, run deep
+            MDR/CDR syncs, and review recent admin audit history.
+          </p>
+        </div>
+
+        <Link
+          href="/messaging-profiles"
+          className="inline-flex items-center gap-2 self-start rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground shadow-2xs transition hover:border-primary/40 hover:bg-accent sm:self-auto"
+        >
+          <Waypoints className="h-4 w-4 text-primary" />
+          <span>Manage Messaging Profiles</span>
+          <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
+        </Link>
       </div>
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-1.5 rounded-xl border border-border bg-card p-1.5">
         {(
           [
-            {
-              id: "profiles",
-              label: `Messaging Profiles (${profilesQ.data?.profiles?.length ?? 0})`,
-            },
             { id: "rules", label: "Product Mapping Rules" },
             { id: "sync", label: "Sync Engine & Webhook" },
-            { id: "audit", label: "Admin Audit Logs" },
+            { id: "audit", label: "Recent Audit Snapshot" },
           ] as const
         ).map((t) => (
           <button
@@ -174,66 +138,6 @@ export default function SettingsAndProfilesPage() {
 
       {settingsQ.isLoading ? (
         <Skeleton className="h-72 w-full" />
-      ) : tab === "profiles" ? (
-        <Card className="overflow-hidden">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle>Telnyx Messaging Profiles</CardTitle>
-              <CardDescription>
-                Inbound/outbound webhook routing profiles across your Telnyx
-                account.
-              </CardDescription>
-            </div>
-            <Button size="sm" onClick={() => setCreateProfOpen(true)}>
-              <Plus className="h-3.5 w-3.5" />
-              New Profile
-            </Button>
-          </CardHeader>
-          <div className="overflow-x-auto">
-            <table className="min-w-[980px] w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/70 text-xs font-semibold uppercase tracking-wider text-foreground/80">
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">Profile Name & ID</th>
-                  <th className="px-4 py-2.5 font-medium">Detected Product</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium">Webhook URL</th>
-                  <th className="px-4 py-2.5 font-medium">Linked Numbers</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {(profilesQ.data?.profiles ?? []).map((p) => (
-                  <tr key={p.profileId} className="hover:bg-accent/35">
-                    <td className="px-4 py-3">
-                      <div className="font-semibold">{p.name}</div>
-                      <div className="font-mono text-[11px] text-muted-foreground">
-                        {p.profileId}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant="default">{p.autoProduct}</Badge>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant={p.enabled ? "success" : "secondary"}>
-                        {p.enabled ? "Enabled" : "Disabled"}
-                      </Badge>
-                    </td>
-                    <td className="max-w-sm px-4 py-3 font-mono text-[11px]">
-                      <div className="truncate">{p.webhookUrl || "—"}</div>
-                      {p.webhookFailoverUrl ? (
-                        <div className="truncate text-muted-foreground">
-                          Failover: {p.webhookFailoverUrl}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3 font-mono">
-                      {p.linkedNumbersCount} numbers
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
       ) : tab === "rules" ? (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
@@ -241,7 +145,8 @@ export default function SettingsAndProfilesPage() {
               <CardTitle>Automatic Product Classification Rules</CardTitle>
               <CardDescription>
                 Evaluated in priority order (lowest number first) to classify
-                every Telnyx number, SMS, and call by Convoia product.
+                every Telnyx number, Messaging Profile, SMS, and call by Convoia
+                product.
               </CardDescription>
             </div>
             <div className="flex gap-2">
@@ -443,6 +348,13 @@ export default function SettingsAndProfilesPage() {
                 `message.finalized`, and duplicate retry tracking without
                 touching existing production app databases.
               </p>
+              <Link
+                href="/messaging-profiles"
+                className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+              >
+                <span>Open Messaging Profiles to attach webhook URL</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </CardContent>
           </Card>
         </div>
@@ -497,51 +409,6 @@ export default function SettingsAndProfilesPage() {
           </div>
         </Card>
       )}
-
-      <Dialog
-        open={createProfOpen}
-        onClose={() => setCreateProfOpen(false)}
-        title="Create Telnyx Messaging Profile"
-        description="Creates a new v2 Messaging Profile directly on your Telnyx account."
-      >
-        <div className="space-y-3.5">
-          <div>
-            <Label>Profile Name *</Label>
-            <Input
-              value={profName}
-              onChange={(e) => setProfName(e.target.value)}
-              placeholder="e.g. Convoia New Product Prod"
-            />
-          </div>
-          <div>
-            <Label>Webhook URL (optional)</Label>
-            <Input
-              value={profWebhook}
-              onChange={(e) => setProfWebhook(e.target.value)}
-              placeholder="https://api.convoia.com/webhooks/telnyx"
-            />
-          </div>
-          <div>
-            <Label>Failover Webhook URL (optional)</Label>
-            <Input
-              value={profFailover}
-              onChange={(e) => setProfFailover(e.target.value)}
-              placeholder={webhookUrl}
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setCreateProfOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              disabled={!profName.trim() || createProfileMut.isPending}
-              onClick={() => createProfileMut.mutate()}
-            >
-              {createProfileMut.isPending ? "Creating…" : "Create Profile"}
-            </Button>
-          </div>
-        </div>
-      </Dialog>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Lock, Plus, Save, Tag } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import {
   ProtectedBadge,
   UsageStatusBadge,
@@ -187,9 +188,10 @@ function SingleQuickMarkForm({
       {/* Quick Summary Banner */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-sm font-bold">
-            {formatPhoneDisplay(target.phoneNumber)}
-          </span>
+          <CopyablePhone
+            value={target.phoneNumber}
+            className="text-sm font-bold"
+          />
           <UsageStatusBadge
             status={target.usageStatus}
             override={target.usageStatusOverride}
@@ -606,7 +608,7 @@ function BulkQuickMarkForm({
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {targets.slice(0, 6).map((t) => (
             <Badge key={t.phoneNumber} variant="outline" className="font-mono">
-              {formatPhoneDisplay(t.phoneNumber)}
+              <CopyablePhone value={t.phoneNumber} iconSize="xs" />
             </Badge>
           ))}
           {targets.length > 6 ? (
@@ -876,6 +878,14 @@ export function QuickMarkDialog({
           : single
             ? `Mark & Tag: ${formatPhoneDisplay(single.phoneNumber)}`
             : "Mark Phone Number"
+      }
+      titleContent={
+        !isBulk && single ? (
+          <>
+            <span>Mark &amp; Tag:</span>
+            <CopyablePhone value={single.phoneNumber} />
+          </>
+        ) : undefined
       }
       description={
         isBulk

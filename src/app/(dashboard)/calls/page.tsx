@@ -11,6 +11,7 @@ import {
   Tag,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import { useInspector } from "@/components/telnyx/inspector-context";
 import { QuickMarkDialog } from "@/components/telnyx/quick-mark-dialog";
 import {
@@ -476,11 +477,11 @@ export default function VoiceCallsPage() {
                           <td className="px-4 py-3">
                             <DirectionBadge direction={c.direction} />
                           </td>
-                          <td className="px-4 py-3 font-mono">
-                            {formatPhoneDisplay(c.from)}
+                          <td className="whitespace-nowrap px-4 py-3 font-mono">
+                            <CopyablePhone value={c.from} />
                           </td>
-                          <td className="px-4 py-3 font-mono">
-                            {formatPhoneDisplay(c.to)}
+                          <td className="whitespace-nowrap px-4 py-3 font-mono">
+                            <CopyablePhone value={c.to} />
                           </td>
                           <td className="max-w-[240px] px-4 py-3">
                             <div className="font-semibold">{c.product}</div>
@@ -559,8 +560,8 @@ export default function VoiceCallsPage() {
                           onClick={() => inspectNumber(f.phoneNumber)}
                           className="cursor-pointer hover:bg-accent/45"
                         >
-                          <td className="px-4 py-3 font-mono font-semibold">
-                            {formatPhoneDisplay(f.phoneNumber)}
+                          <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold">
+                            <CopyablePhone value={f.phoneNumber} />
                           </td>
                           <td className="max-w-[280px] px-4 py-3">
                             <div className="font-semibold">{f.product}</div>
@@ -594,10 +595,12 @@ export default function VoiceCallsPage() {
                               <Badge variant="secondary">Disabled</Badge>
                             )}
                           </td>
-                          <td className="px-4 py-3 font-mono">
-                            {f.voiceForwardsTo
-                              ? formatPhoneDisplay(f.voiceForwardsTo)
-                              : "—"}
+                          <td className="whitespace-nowrap px-4 py-3 font-mono">
+                            {f.voiceForwardsTo ? (
+                              <CopyablePhone value={f.voiceForwardsTo} />
+                            ) : (
+                              "—"
+                            )}
                           </td>
                           <td className="px-4 py-3">
                             {f.callCount30d} calls ·{" "}

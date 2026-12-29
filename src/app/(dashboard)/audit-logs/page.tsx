@@ -14,6 +14,10 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+  CopyablePhone,
+  isSinglePhoneNumber,
+} from "@/components/telnyx/copyable-phone";
 import { KpiStatCard } from "@/components/telnyx/status-pills";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form-controls";
@@ -685,8 +689,12 @@ export default function AccountsAndAuditLogsPage() {
                         </p>
                       </td>
 
-                      <td className="px-4 py-3.5 font-mono text-xs font-medium">
-                        {l.targetId || l.targetType}
+                      <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs font-medium">
+                        {isSinglePhoneNumber(l.targetId) ? (
+                          <CopyablePhone value={l.targetId} iconSize="xs" />
+                        ) : (
+                          l.targetId || l.targetType
+                        )}
                       </td>
 
                       <td className="px-4 py-3.5 font-mono text-xs font-medium text-muted-foreground">
@@ -749,9 +757,18 @@ export default function AccountsAndAuditLogsPage() {
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Target Resource</dt>
-                  <dd className="mt-0.5 font-mono">
-                    {selectedLog.targetType}
-                    {selectedLog.targetId ? ` (${selectedLog.targetId})` : ""}
+                  <dd className="mt-0.5 flex flex-wrap items-center gap-1 font-mono">
+                    <span>{selectedLog.targetType}</span>
+                    {selectedLog.targetId ? (
+                      isSinglePhoneNumber(selectedLog.targetId) ? (
+                        <CopyablePhone
+                          value={selectedLog.targetId}
+                          iconSize="xs"
+                        />
+                      ) : (
+                        <span>({selectedLog.targetId})</span>
+                      )
+                    ) : null}
                   </dd>
                 </div>
                 <div>

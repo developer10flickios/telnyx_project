@@ -4,11 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, ShoppingCart } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form-controls";
 import { Dialog } from "@/components/ui/overlays";
 import { Badge } from "@/components/ui/surface";
-import { formatPhoneDisplay } from "@/lib/utils";
 import type { TelnyxCampaignRow, TelnyxProfileRow } from "@/types/telnyx";
 
 interface AvailableNum {
@@ -192,7 +192,9 @@ export function BuyNumberDialog({
               <thead className="sticky top-0 border-b border-border bg-muted/80 backdrop-blur">
                 <tr>
                   <th className="px-3 py-2 w-8" />
-                  <th className="px-3 py-2 font-medium">Phone Number</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-medium">
+                    Phone Number
+                  </th>
                   <th className="px-3 py-2 font-medium">Region / Rate Center</th>
                   <th className="px-3 py-2 font-medium">Features</th>
                   <th className="px-3 py-2 text-right font-medium">
@@ -216,8 +218,8 @@ export function BuyNumberDialog({
                           onChange={() => {}}
                         />
                       </td>
-                      <td className="px-3 py-2 font-mono font-semibold">
-                        {formatPhoneDisplay(n.phoneNumber)}
+                      <td className="whitespace-nowrap px-3 py-2 font-mono font-semibold">
+                        <CopyablePhone value={n.phoneNumber} />
                       </td>
                       <td className="px-3 py-2 text-muted-foreground">
                         {[n.rateCenter, n.region].filter(Boolean).join(", ") ||

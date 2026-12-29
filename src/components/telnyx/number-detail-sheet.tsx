@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Plus, RefreshCw, Save } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import {
   DeliveryStatusBadge,
   DirectionBadge,
@@ -465,6 +466,14 @@ export function NumberDetailSheet({
           ? `Phone Number: ${formatPhoneDisplay(phoneNumber)}`
           : "Phone Number Details"
       }
+      titleContent={
+        phoneNumber ? (
+          <>
+            <span>Phone Number:</span>
+            <CopyablePhone value={phoneNumber} />
+          </>
+        ) : undefined
+      }
       subtitle={
         row
           ? `${row.product} · ${row.phoneNumberType || "local"} · ${row.status || "active"}`
@@ -545,9 +554,10 @@ export function NumberDetailSheet({
                     : "No inbound recorded"}
                 </p>
                 {row.lastInbound?.from ? (
-                  <p className="mt-0.5 font-mono text-xs font-medium text-muted-foreground">
-                    From: {formatPhoneDisplay(row.lastInbound.from)}
-                  </p>
+                  <div className="mt-0.5 flex items-center gap-1 font-mono text-xs font-medium text-muted-foreground">
+                    <span>From:</span>
+                    <CopyablePhone value={row.lastInbound.from} iconSize="xs" />
+                  </div>
                 ) : null}
                 {row.lastInbound?.text ? (
                   <p className="mt-2 line-clamp-2 rounded-lg border border-border/60 bg-card px-2.5 py-1.5 text-[13px]">
@@ -571,9 +581,10 @@ export function NumberDetailSheet({
                     : "No outbound recorded"}
                 </p>
                 {row.lastOutbound?.to ? (
-                  <p className="mt-0.5 font-mono text-xs font-medium text-muted-foreground">
-                    To: {formatPhoneDisplay(row.lastOutbound.to)}
-                  </p>
+                  <div className="mt-0.5 flex items-center gap-1 font-mono text-xs font-medium text-muted-foreground">
+                    <span>To:</span>
+                    <CopyablePhone value={row.lastOutbound.to} iconSize="xs" />
+                  </div>
                 ) : null}
                 {row.lastOutbound?.text ? (
                   <p className="mt-2 line-clamp-2 rounded-lg border border-border/60 bg-card px-2.5 py-1.5 text-[13px]">
@@ -591,11 +602,19 @@ export function NumberDetailSheet({
                       : "No calls"}
                   </span>
                 </div>
-                <p className="mt-1 text-[13.5px] font-semibold">
-                  {row.voiceForwardingEnabled && row.voiceForwardsTo
-                    ? `Forwards → ${formatPhoneDisplay(row.voiceForwardsTo)}`
-                    : "Call forwarding disabled"}
-                </p>
+                <div className="mt-1 text-[13.5px] font-semibold">
+                  {row.voiceForwardingEnabled && row.voiceForwardsTo ? (
+                    <span className="inline-flex flex-wrap items-center gap-1">
+                      <span>Forwards →</span>
+                      <CopyablePhone
+                        value={row.voiceForwardsTo}
+                        iconSize="xs"
+                      />
+                    </span>
+                  ) : (
+                    "Call forwarding disabled"
+                  )}
+                </div>
                 <p className="mt-0.5 text-xs font-medium text-muted-foreground">
                   Last call:{" "}
                   {row.lastVoice?.at
@@ -698,12 +717,16 @@ export function NumberDetailSheet({
                             Inspect JSON
                           </Button>
                         </div>
-                        <p className="mt-1.5 font-mono text-xs font-medium text-muted-foreground">
-                          From: {formatPhoneDisplay(m.from)} → To:{" "}
-                          {formatPhoneDisplay(m.to)}
-                          {m.carrier ? ` · ${m.carrier}` : ""}
-                          {` · ${m.parts} seg · ${formatUsd(m.cost, 4)}`}
-                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-xs font-medium text-muted-foreground">
+                          <span>From:</span>
+                          <CopyablePhone value={m.from} iconSize="xs" />
+                          <span>→ To:</span>
+                          <CopyablePhone value={m.to} iconSize="xs" />
+                          <span>
+                            {m.carrier ? `· ${m.carrier} ` : ""}
+                            {`· ${m.parts} seg · ${formatUsd(m.cost, 4)}`}
+                          </span>
+                        </div>
                         <div className="mt-2 rounded-lg bg-muted/50 px-3.5 py-2.5 text-sm">
                           {m.text ? (
                             <p className="whitespace-pre-wrap break-words text-foreground">
@@ -745,10 +768,12 @@ export function NumberDetailSheet({
                         {formatUsd(c.cost, 4)} · {c.status}
                       </span>
                     </div>
-                    <p className="mt-1.5 font-mono text-[11px] text-muted-foreground">
-                      From: {formatPhoneDisplay(c.from)} → To:{" "}
-                      {formatPhoneDisplay(c.to)}
-                    </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                      <span>From:</span>
+                      <CopyablePhone value={c.from} iconSize="xs" />
+                      <span>→ To:</span>
+                      <CopyablePhone value={c.to} iconSize="xs" />
+                    </div>
                   </div>
                 ))}
               </div>

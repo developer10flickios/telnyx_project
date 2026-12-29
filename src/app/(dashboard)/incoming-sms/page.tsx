@@ -10,6 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import { useState } from "react";
+import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import { useInspector } from "@/components/telnyx/inspector-context";
 import {
   DeliveryStatusBadge,
@@ -402,21 +403,17 @@ export default function IncomingSmsPage() {
                           <td className="whitespace-nowrap px-4 py-3.5 font-medium">
                             {formatDateTime(m.sentAt)}
                           </td>
-                          <td className="px-4 py-3.5 font-mono font-semibold">
-                            {formatPhoneDisplay(m.from)}
+                          <td className="whitespace-nowrap px-4 py-3.5 font-mono font-semibold">
+                            <CopyablePhone value={m.from} />
                           </td>
-                          <td
-                            className="px-4 py-3.5"
-                            onClick={(e) => {
-                              if (m.to) {
-                                e.stopPropagation();
-                                inspectNumber(m.to);
+                          <td className="whitespace-nowrap px-4 py-3.5">
+                            <CopyablePhone
+                              value={m.to}
+                              onClickNumber={
+                                m.to ? () => inspectNumber(m.to!) : undefined
                               }
-                            }}
-                          >
-                            <span className="font-mono font-semibold text-primary hover:underline">
-                              {formatPhoneDisplay(m.to)}
-                            </span>
+                              textClassName="font-semibold text-primary"
+                            />
                           </td>
                           <td className="max-w-[240px] px-4 py-3.5">
                             <div className="font-semibold">{m.product}</div>
@@ -512,9 +509,12 @@ export default function IncomingSmsPage() {
                           <td className="px-4 py-3 font-mono text-primary">
                             {w.messageUuid || "—"}
                           </td>
-                          <td className="px-4 py-3 font-mono">
-                            {formatPhoneDisplay(w.from)} →{" "}
-                            {formatPhoneDisplay(w.to)}
+                          <td className="whitespace-nowrap px-4 py-3 font-mono">
+                            <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                              <CopyablePhone value={w.from} iconSize="xs" />
+                              <span className="text-muted-foreground">→</span>
+                              <CopyablePhone value={w.to} iconSize="xs" />
+                            </div>
                           </td>
                           <td className="px-4 py-3">
                             <Badge variant="success">{w.outcome}</Badge>
