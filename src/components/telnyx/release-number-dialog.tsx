@@ -1,0 +1,179 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/form-controls";
+import { Dialog } from "@/components/ui/overlays";
+import { formatPhoneDisplay, formatRelativeAge } from "@/lib/utils";
+import type { TelnyxNumberRow } from "@/types/telnyx";
+
+export function ReleaseNumberDialog({
+  numbers,
+  onClose,
+  onSuccess,
+}: {
+  numbers: TelnyxNumberRow[] | null;
+  onClose: () => void;
+  onSuccess?: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState("");
+  const [token, setToken] = useState("");
+
+  const riskWarnings = useMemo(() => {
+    if (!numbers?.length) return [];
+    const list: Array<{ phone: string; warnings: string[] }> = [];
+    for (const n of numbers) {
+      const w: string[] = [];
+      if (
+        n.activityBucket === "used_24h" ||
+        n.activityBucket === "used_7d" ||
+        n.activityBucket === "used_30d"
+      ) {
+        w.push(`Recent traffic (${formatRelativeAge(n.lastUsedAt)})`);
+      }
+      if (n.voiceForwardingEnabled && n.voiceForwardsTo) {
+        w.push(`Call forwarding active → ${formatPhoneDisplay(n.voiceForwardsTo)}`);
+      }
+      if (n.product && n.product !== "Unassigned") {
+        w.push(`Routed to ${n.product}`);
+      }
+      if (n.assignedOwnerLabel || n.purposeNote) {
+        w.push(
+          `Assigned note: ${[n.assignedOwnerLabel, n.purposeNote]
+            .filter(Boolean)
+            .join(" — ")}`
+        );
+      }
+      if (w.length > 0) list.push({ phone: n.phoneNumber, warnings: w });
+    }
+    return list;
+  }, [numbers]);
+
+  const releaseMut = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/telnyx/numbers/release", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phoneNumbers: (numbers ?? []).map((n) => n.phoneNumber),
+          reason: reason.trim(),
+          confirmToken: token.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Release failed");
+      return data;
+    },
+    onSuccess: async (data) => {
+      const okCount = (data.results ?? []).filter((r: any) => r.success).length;
+      const failCount = (data.results ?? []).length - okCount;
+      if (okCount > 0) {
+        toast.success(
+          `Released ${okCount} number(s) and archived snapshot in Released History.`
+        );
+      }
+      if (failCount > 0) {
+        toast.error(`${failCount} number(s) could not be released.`);
+      }
+      setReason("");
+      setToken("");
+      await queryClient.invalidateQueries({ queryKey: ["telnyx"] });
+      onSuccess?.();
+      onClose();
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to release number(s)");
+    },
+  });
+
+  const canSubmit =
+    Boolean(numbers?.length) &&
+    reason.trim().length >= 3 &&
+    token.trim() === "RELEASE" &&
+    !releaseMut.isPending;
+
+  return (
+    <Dialog
+      open={Boolean(numbers?.length)}
+      onClose={() => !releaseMut.isPending && onClose()}
+      title={`Release ${numbers?.length ?? 0} Phone Number(s) from Telnyx?`}
+      description="This unassigns each number from its 10DLC campaign, permanently deletes it from your Telnyx account, and saves a full snapshot to Released History."
+      maxWidthClass="max-w-lg"
+    >
+      <div className="space-y-4">
+        {riskWarnings.length > 0 ? (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+            <p className="flex items-center gap-1.5 font-semibold">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              Active Routing / Traffic Warning ({riskWarnings.length})
+            </p>
+            <ul className="mt-1.5 max-h-32 list-disc space-y-1 overflow-y-auto pl-4">
+              {riskWarnings.map((rw) => (
+                <li key={rw.phone}>
+                  <span className="font-mono font-semibold">
+                    {formatPhoneDisplay(rw.phone)}
+                  </span>
+                  : {rw.warnings.join("; ")}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className="max-h-32 overflow-y-auto rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-xs">
+          {(numbers ?? []).map((n) => (
+            <div key={n.phoneNumber} className="py-0.5">
+              {formatPhoneDisplay(n.phoneNumber)} — {n.product}
+            </div>
+          ))}
+        </div>
+
+        <div>
+          <Label>Audit Reason *</Label>
+          <Input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Why are these numbers being released? (min 3 chars)"
+          />
+        </div>
+
+        <div>
+          <Label>
+            Type <span className="font-mono font-bold text-foreground">RELEASE</span> to
+            confirm *
+          </Label>
+          <Input
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder="RELEASE"
+            autoComplete="off"
+          />
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button
+            variant="outline"
+            disabled={releaseMut.isPending}
+            onClick={onClose}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={!canSubmit}
+            onClick={() => releaseMut.mutate()}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {releaseMut.isPending
+              ? "Releasing…"
+              : `Release ${numbers?.length ?? 0}`}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

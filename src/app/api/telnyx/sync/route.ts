@@ -1,0 +1,43 @@
+import { NextRequest, NextResponse } from "next/server";
+import { recordAuditLog, requireAdmin, requireSession } from "@/lib/auth/guards";
+import { getSyncStatus, runTelnyxSync } from "@/server/telnyx/sync.service";
+
+export async function GET() {
+  const guard = await requireSession();
+  if (!guard.ok) return guard.response;
+
+  try {
+    const status = await getSyncStatus();
+    return NextResponse.json(status);
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || "Failed to fetch sync status" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const guard = await requireAdmin();
+  if (!guard.ok) return guard.response;
+
+  try {
+    const body = await req.json().catch(() => ({}));
+    const mode = body?.mode === "full" ? "full" : "quick";
+    const status = await runTelnyxSync({ mode });
+
+    await recordAuditLog({
+      actor: guard.actor,
+      action: `telnyx.sync.${mode}`,
+      targetType: "sync",
+      metadata: { counts: status.counts },
+    });
+
+    return NextResponse.json(status);
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || "Telnyx sync failed" },
+      { status: 500 }
+    );
+  }
+}

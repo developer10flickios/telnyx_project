@@ -1,0 +1,602 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw, Save } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import {
+  DeliveryStatusBadge,
+  DirectionBadge,
+  ProtectedBadge,
+  UsageStatusBadge,
+} from "@/components/telnyx/status-pills";
+import { Button } from "@/components/ui/button";
+import { Input, Label, Select } from "@/components/ui/form-controls";
+import { Sheet } from "@/components/ui/overlays";
+import { Badge, Skeleton } from "@/components/ui/surface";
+import {
+  formatDateTime,
+  formatDurationSec,
+  formatPhoneDisplay,
+  formatRelativeAge,
+  formatUsd,
+} from "@/lib/utils";
+import type {
+  TelnyxCallRow,
+  TelnyxCampaignRow,
+  TelnyxMessageRow,
+  TelnyxNumberRow,
+  TelnyxProfileRow,
+} from "@/types/telnyx";
+
+function NumberGovernanceForm({
+  phoneNumber,
+  row,
+  profiles,
+  campaigns,
+}: {
+  phoneNumber: string;
+  row: TelnyxNumberRow | null;
+  profiles: TelnyxProfileRow[];
+  campaigns: TelnyxCampaignRow[];
+}) {
+  const queryClient = useQueryClient();
+
+  const [usageOverride, setUsageOverride] = useState<string>(
+    row?.usageStatusOverride ?? "auto"
+  );
+  const [doNotRelease, setDoNotRelease] = useState(
+    Boolean(row?.doNotRelease)
+  );
+  const [assignedOwner, setAssignedOwner] = useState(
+    row?.assignedOwnerLabel ?? ""
+  );
+  const [productOverride, setProductOverride] = useState(
+    row?.productOverride ?? ""
+  );
+  const [purposeNote, setPurposeNote] = useState(row?.purposeNote ?? "");
+  const [tagsText, setTagsText] = useState(
+    (row?.customTags ?? []).join(", ")
+  );
+  const [profileId, setProfileId] = useState(row?.messagingProfileId ?? "");
+  const [campaignId, setCampaignId] = useState(row?.campaignId ?? "");
+  const [voiceEnabled, setVoiceEnabled] = useState(
+    Boolean(row?.voiceForwardingEnabled)
+  );
+  const [voiceForwardsTo, setVoiceForwardsTo] = useState(
+    row?.voiceForwardsTo ?? ""
+  );
+
+  const saveMut = useMutation({
+    mutationFn: async () => {
+      const customTags = tagsText
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const res = await fetch(
+        `/api/telnyx/numbers/${encodeURIComponent(phoneNumber)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            usageStatusOverride:
+              usageOverride === "used" || usageOverride === "available"
+                ? usageOverride
+                : null,
+            doNotRelease,
+            assignedOwnerLabel: assignedOwner.trim() || null,
+            productOverride: productOverride.trim() || null,
+            purposeNote: purposeNote.trim() || null,
+            customTags,
+            messagingProfileId: profileId || null,
+            campaignId: campaignId || null,
+            voiceForwardingEnabled: voiceEnabled,
+            voiceForwardsTo: voiceForwardsTo.trim() || null,
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Failed to save settings");
+      return data;
+    },
+    onSuccess: async () => {
+      toast.success("Number settings saved & synced with Telnyx");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["telnyx", "numbers"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["telnyx", "number-details", phoneNumber],
+        }),
+        queryClient.invalidateQueries({ queryKey: ["telnyx", "campaigns"] }),
+        queryClient.invalidateQueries({ queryKey: ["telnyx", "overview"] }),
+      ]);
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to update number");
+    },
+  });
+
+  return (
+    <section className="rounded-xl border border-border bg-muted/20 p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+            Governance, Routing & Call Forwarding
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            Update usage status, lock against accidental release, link 10DLC
+            campaign / profile, or configure voice forwarding.
+          </p>
+        </div>
+
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+          <input
+            type="checkbox"
+            checked={doNotRelease}
+            onChange={(e) => setDoNotRelease(e.target.checked)}
+          />
+          Protected (Do Not Release)
+        </label>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div>
+          <Label>Usage Status</Label>
+          <Select
+            value={usageOverride}
+            onChange={(e) => setUsageOverride(e.target.value)}
+          >
+            <option value="auto">Auto ({row?.usageStatus || "smart"})</option>
+            <option value="used">Pin as Used (Assigned)</option>
+            <option value="available">Pin as Available (Spare Pool)</option>
+          </Select>
+        </div>
+
+        <div>
+          <Label>Assigned Owner / Project</Label>
+          <Input
+            value={assignedOwner}
+            onChange={(e) => setAssignedOwner(e.target.value)}
+            placeholder="e.g. Convoia Chat Prod, QA Team"
+          />
+        </div>
+
+        <div>
+          <Label>Product Override</Label>
+          <Input
+            value={productOverride}
+            onChange={(e) => setProductOverride(e.target.value)}
+            placeholder={
+              row?.autoProduct
+                ? `Auto: ${row.autoProduct}`
+                : "Leave blank for auto"
+            }
+          />
+        </div>
+
+        <div>
+          <Label>Messaging Profile</Label>
+          <Select
+            value={profileId}
+            onChange={(e) => setProfileId(e.target.value)}
+          >
+            <option value="">— Unassigned (No Profile) —</option>
+            {profiles.map((p) => (
+              <option key={p.profileId} value={p.profileId}>
+                {p.name} ({p.autoProduct})
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div>
+          <Label>10DLC Campaign</Label>
+          <Select
+            value={campaignId}
+            onChange={(e) => setCampaignId(e.target.value)}
+          >
+            <option value="">— Unassigned (No Campaign) —</option>
+            {campaigns.map((c) => (
+              <option key={c.campaignId} value={c.campaignId}>
+                {c.campaignName} ({c.assignedCount}/{c.maxCapacity}) —{" "}
+                {c.campaignId}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div>
+          <Label className="flex items-center justify-between">
+            <span>Voice Call Forwarding</span>
+            <input
+              type="checkbox"
+              checked={voiceEnabled}
+              onChange={(e) => setVoiceEnabled(e.target.checked)}
+              title="Enable call forwarding"
+            />
+          </Label>
+          <Input
+            value={voiceForwardsTo}
+            disabled={!voiceEnabled}
+            onChange={(e) => setVoiceForwardsTo(e.target.value)}
+            placeholder="+1 (206) 555-0199"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <Label>Purpose / Usage Note</Label>
+          <Input
+            value={purposeNote}
+            onChange={(e) => setPurposeNote(e.target.value)}
+            placeholder="Where and how this number is used…"
+          />
+        </div>
+
+        <div>
+          <Label>Custom Tags (comma-separated)</Label>
+          <Input
+            value={tagsText}
+            onChange={(e) => setTagsText(e.target.value)}
+            placeholder="vip, chat-prod, support"
+          />
+        </div>
+      </div>
+
+      {row?.webhookUrl ? (
+        <p className="mt-2.5 truncate font-mono text-[11px] text-muted-foreground">
+          Active Webhook: {row.webhookUrl}
+        </p>
+      ) : null}
+
+      <div className="mt-3 flex justify-end">
+        <Button
+          size="sm"
+          disabled={saveMut.isPending}
+          onClick={() => saveMut.mutate()}
+        >
+          <Save className="h-3.5 w-3.5" />
+          {saveMut.isPending ? "Saving & Syncing…" : "Save & Sync Telnyx"}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+export function NumberDetailSheet({
+  phoneNumber,
+  onClose,
+  onInspectMessage,
+}: {
+  phoneNumber: string | null;
+  onClose: () => void;
+  onInspectMessage: (uuid: string) => void;
+}) {
+  const [tab, setTab] = useState<"sms" | "calls">("sms");
+  const [smsDir, setSmsDir] = useState<"all" | "inbound" | "outbound">("all");
+
+  const detailsQ = useQuery<{
+    row: TelnyxNumberRow | null;
+    messages: TelnyxMessageRow[];
+    calls: TelnyxCallRow[];
+  }>({
+    queryKey: ["telnyx", "number-details", phoneNumber],
+    queryFn: async () => {
+      const res = await fetch(
+        `/api/telnyx/numbers/${encodeURIComponent(phoneNumber!)}`
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Failed to load number");
+      return data;
+    },
+    enabled: Boolean(phoneNumber?.trim()),
+  });
+
+  const profilesQ = useQuery<{ profiles: TelnyxProfileRow[] }>({
+    queryKey: ["telnyx", "profiles"],
+    queryFn: async () => {
+      const res = await fetch("/api/telnyx/profiles");
+      return res.json();
+    },
+    enabled: Boolean(phoneNumber),
+  });
+
+  const campaignsQ = useQuery<{ campaigns: TelnyxCampaignRow[] }>({
+    queryKey: ["telnyx", "campaigns"],
+    queryFn: async () => {
+      const res = await fetch("/api/telnyx/campaigns");
+      return res.json();
+    },
+    enabled: Boolean(phoneNumber),
+  });
+
+  const row = detailsQ.data?.row ?? null;
+  const messages = useMemo(
+    () => detailsQ.data?.messages ?? [],
+    [detailsQ.data?.messages]
+  );
+  const calls = detailsQ.data?.calls ?? [];
+
+  const filteredMessages = useMemo(() => {
+    if (smsDir === "all") return messages;
+    return messages.filter((m) => m.direction === smsDir);
+  }, [messages, smsDir]);
+
+  const formKey = row
+    ? `${row.phoneDigits}:${row.usageStatusOverride ?? "auto"}:${row.doNotRelease}:${row.messagingProfileId ?? ""}:${row.campaignId ?? ""}:${row.voiceForwardsTo ?? ""}:${row.assignedOwnerLabel ?? ""}:${row.purposeNote ?? ""}`
+    : phoneNumber ?? "empty";
+
+  return (
+    <Sheet
+      open={Boolean(phoneNumber)}
+      onClose={onClose}
+      title={
+        phoneNumber
+          ? `Phone Number: ${formatPhoneDisplay(phoneNumber)}`
+          : "Phone Number Details"
+      }
+      subtitle={
+        row
+          ? `${row.product} · ${row.phoneNumberType || "local"} · ${row.status || "active"}`
+          : phoneNumber ?? ""
+      }
+      widthClass="max-w-4xl"
+    >
+      {detailsQ.isLoading && !row ? (
+        <div className="space-y-4">
+          <Skeleton className="h-10 w-2/3" />
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      ) : (
+        <div className="space-y-6 text-sm">
+          {row ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <UsageStatusBadge
+                status={row.usageStatus}
+                override={row.usageStatusOverride}
+              />
+              <Badge variant="default">Product: {row.product}</Badge>
+              {row.doNotRelease ? <ProtectedBadge /> : null}
+              {row.campaignId ? (
+                <Badge variant="purple">Campaign: {row.campaignId}</Badge>
+              ) : null}
+              <Badge variant="outline">
+                Rent: {formatUsd(row.monthlyCost ?? 1)}/mo
+              </Badge>
+              <Badge variant="secondary">
+                30d Usage: {row.outboundCount30d} out · {row.inboundCount30d} in ·{" "}
+                {row.callCount30d} calls ({formatUsd(row.cost30d, 3)})
+              </Badge>
+            </div>
+          ) : null}
+
+          {row ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3">
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">
+                  <span>Last Inbound SMS</span>
+                  <span>
+                    {row.lastInbound?.at
+                      ? formatRelativeAge(row.lastInbound.at)
+                      : "Never"}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs font-medium">
+                  {row.lastInbound?.at
+                    ? formatDateTime(row.lastInbound.at)
+                    : "No inbound recorded"}
+                </p>
+                {row.lastInbound?.from ? (
+                  <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                    From: {formatPhoneDisplay(row.lastInbound.from)}
+                  </p>
+                ) : null}
+                {row.lastInbound?.text ? (
+                  <p className="mt-1.5 line-clamp-2 rounded bg-card px-2 py-1 text-xs">
+                    “{row.lastInbound.text}”
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 p-3">
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-sky-700 dark:text-sky-300">
+                  <span>Last Outbound SMS</span>
+                  <span>
+                    {row.lastOutbound?.at
+                      ? formatRelativeAge(row.lastOutbound.at)
+                      : "Never"}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs font-medium">
+                  {row.lastOutbound?.at
+                    ? formatDateTime(row.lastOutbound.at)
+                    : "No outbound recorded"}
+                </p>
+                {row.lastOutbound?.to ? (
+                  <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                    To: {formatPhoneDisplay(row.lastOutbound.to)}
+                  </p>
+                ) : null}
+                {row.lastOutbound?.text ? (
+                  <p className="mt-1.5 line-clamp-2 rounded bg-card px-2 py-1 text-xs">
+                    “{row.lastOutbound.text}”
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="rounded-xl border border-violet-500/25 bg-violet-500/5 p-3">
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-violet-700 dark:text-violet-300">
+                  <span>Voice & Forwarding</span>
+                  <span>
+                    {row.lastVoice?.at
+                      ? formatRelativeAge(row.lastVoice.at)
+                      : "No calls"}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs font-medium">
+                  {row.voiceForwardingEnabled && row.voiceForwardsTo
+                    ? `Forwards → ${formatPhoneDisplay(row.voiceForwardsTo)}`
+                    : "Call forwarding disabled"}
+                </p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  Last call:{" "}
+                  {row.lastVoice?.at
+                    ? formatDateTime(row.lastVoice.at)
+                    : "None in window"}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {phoneNumber ? (
+            <NumberGovernanceForm
+              key={formKey}
+              phoneNumber={phoneNumber}
+              row={row}
+              profiles={profilesQ.data?.profiles ?? []}
+              campaigns={campaignsQ.data?.campaigns ?? []}
+            />
+          ) : null}
+
+          <section>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant={tab === "sms" ? "default" : "outline"}
+                  onClick={() => setTab("sms")}
+                >
+                  SMS History ({messages.length})
+                </Button>
+                <Button
+                  size="sm"
+                  variant={tab === "calls" ? "default" : "outline"}
+                  onClick={() => setTab("calls")}
+                >
+                  Voice Calls ({calls.length})
+                </Button>
+              </div>
+
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={detailsQ.isFetching}
+                onClick={() => void detailsQ.refetch()}
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${detailsQ.isFetching ? "animate-spin" : ""}`}
+                />
+                Refresh Live
+              </Button>
+            </div>
+
+            {tab === "sms" ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-1.5">
+                  {(["all", "inbound", "outbound"] as const).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setSmsDir(d)}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize cursor-pointer ${
+                        smsDir === d
+                          ? "bg-foreground text-background"
+                          : "bg-muted text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+
+                {filteredMessages.length === 0 ? (
+                  <div className="rounded-xl border border-border bg-muted/20 py-8 text-center text-xs text-muted-foreground">
+                    No {smsDir === "all" ? "" : `${smsDir} `}SMS messages found
+                    for this number.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {filteredMessages.map((m) => (
+                      <div
+                        key={m.messageUuid}
+                        className="rounded-xl border border-border bg-card p-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <DirectionBadge direction={m.direction} />
+                            <DeliveryStatusBadge status={m.deliveryStatus} />
+                            <span className="font-medium">
+                              {formatDateTime(m.sentAt)}
+                            </span>
+                            <span className="text-muted-foreground">
+                              ({formatRelativeAge(m.sentAt)})
+                            </span>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => onInspectMessage(m.messageUuid)}
+                          >
+                            Inspect JSON
+                          </Button>
+                        </div>
+                        <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                          From: {formatPhoneDisplay(m.from)} → To:{" "}
+                          {formatPhoneDisplay(m.to)}
+                          {m.carrier ? ` · ${m.carrier}` : ""}
+                          {` · ${m.parts} seg · ${formatUsd(m.cost, 4)}`}
+                        </p>
+                        <div className="mt-2 rounded-lg bg-muted/40 px-3 py-2">
+                          {m.text ? (
+                            <p className="whitespace-pre-wrap break-words text-foreground">
+                              {m.text}
+                            </p>
+                          ) : (
+                            <p className="italic text-muted-foreground">
+                              Message text unavailable (
+                              {m.textStatus.replace(/_/g, " ")})
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : calls.length === 0 ? (
+              <div className="rounded-xl border border-border bg-muted/20 py-8 text-center text-xs text-muted-foreground">
+                No voice calls recorded for this number.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {calls.map((c) => (
+                  <div
+                    key={c.callRecordId}
+                    className="rounded-xl border border-border bg-card p-3 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <DirectionBadge direction={c.direction} />
+                        <Badge variant="purple">{c.recordType}</Badge>
+                        <span className="font-medium">
+                          {formatDateTime(c.startedAt)}
+                        </span>
+                      </div>
+                      <span className="font-mono text-muted-foreground">
+                        Duration: {formatDurationSec(c.durationSec)} ·{" "}
+                        {formatUsd(c.cost, 4)} · {c.status}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 font-mono text-[11px] text-muted-foreground">
+                      From: {formatPhoneDisplay(c.from)} → To:{" "}
+                      {formatPhoneDisplay(c.to)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </Sheet>
+  );
+}
