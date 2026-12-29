@@ -5,6 +5,8 @@ import {
   updatePhoneNumberConfiguration,
 } from "@/server/telnyx/numbers.service";
 
+export const maxDuration = 60;
+
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ phone: string }> }

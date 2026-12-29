@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { recordAuditLog, requireAdmin, requireSession } from "@/lib/auth/guards";
 import { getSyncStatus, runTelnyxSync } from "@/server/telnyx/sync.service";
 
+export const maxDuration = 60;
+
 export async function GET() {
   const guard = await requireSession();
   if (!guard.ok) return guard.response;

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth/guards";
 import { getOverviewDashboard } from "@/server/telnyx/analytics.service";
 
+export const maxDuration = 60;
+
 export async function GET(req: NextRequest) {
   const guard = await requireSession();
   if (!guard.ok) return guard.response;
