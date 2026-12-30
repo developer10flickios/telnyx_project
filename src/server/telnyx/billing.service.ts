@@ -13,16 +13,21 @@ import {
   type ITelnyxBillingMonth,
 } from "@/models";
 import {
+  aggregateBillingMonthsData,
+  buildAvailableYearsList,
   buildEffectiveRateCard,
   buildFallbackNumberCostBreakdown,
   buildLastNMonthWindows,
   computeCostOptimizations,
+  computePeriodComparison,
   computeProductCostAttribution,
   formatMonthLabel,
+  normalizePeriodMode,
   parseCdrUsageReportRows,
   parseChargesBreakdownRows,
   parseChargesSummaryPayload,
   parseMdrUsageReportRows,
+  resolvePeriodMonthKeys,
   round2,
   round4,
 } from "@/server/telnyx/billing-math";
@@ -33,6 +38,7 @@ import { telnyxClient } from "@/server/telnyx/telnyx-client";
 import type {
   BillingMonthTrendPoint,
   BillingNumberChargeRow,
+  BillingPeriodMode,
   ProductClassificationRule,
   TelnyxBillingOverviewResponse,
   TelnyxInvoiceRow,
@@ -275,17 +281,36 @@ export async function syncBillingLedger(options?: {
 }
 
 export async function getBillingFlowOverview(params?: {
+  periodMode?: BillingPeriodMode | string;
   month?: string;
+  year?: string;
+  fromMonth?: string;
+  toMonth?: string;
   viewerRole?: "ADMIN" | "VIEWER";
 }): Promise<TelnyxBillingOverviewResponse> {
   await connectToDatabase();
 
   const now = new Date();
-  const expectedWindows = buildLastNMonthWindows(12, now);
-  const currentMonthKey = expectedWindows[0].monthKey;
+  const windows12 = buildLastNMonthWindows(12, now);
+  const windows24 = buildLastNMonthWindows(24, now);
+  const currentMonthKey = windows12[0].monthKey;
+  const oldest12Key = windows12[windows12.length - 1].monthKey;
+
+  const periodMode = normalizePeriodMode(params?.periodMode);
+  const reqYear = params?.year?.trim();
+  const reqFrom = params?.fromMonth?.trim();
+  const needs24Months =
+    (periodMode === "yearly" &&
+      Boolean(reqYear) &&
+      reqYear !== "last_12m" &&
+      /^\d{4}$/.test(reqYear!) &&
+      `${reqYear}-01` < oldest12Key) ||
+    (periodMode === "custom" && Boolean(reqFrom) && reqFrom! < oldest12Key);
+
+  const requiredWindows = needs24Months ? windows24 : windows12;
 
   const existingCount = await TelnyxBillingMonthModel.countDocuments({
-    monthKey: { $in: expectedWindows.map((w) => w.monthKey) },
+    monthKey: { $in: requiredWindows.map((w) => w.monthKey) },
   });
   const currentDocCheck = await TelnyxBillingMonthModel.findOne({
     monthKey: currentMonthKey,
@@ -299,8 +324,8 @@ export async function getBillingFlowOverview(params?: {
     now.getTime() - new Date(currentDocCheck.syncedAt).getTime() >
       CURRENT_MONTH_STALE_MS;
 
-  if (existingCount < expectedWindows.length || isStale) {
-    await syncBillingLedger({ monthsBack: 12 });
+  if (existingCount < requiredWindows.length || isStale) {
+    await syncBillingLedger({ monthsBack: requiredWindows.length });
   }
 
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -320,7 +345,7 @@ export async function getBillingFlowOverview(params?: {
   ] = await Promise.all([
     telnyxClient.getBalance(),
     telnyxClient.getAutoRechargePrefs(),
-    telnyxClient.listInvoices(3),
+    telnyxClient.listInvoices(4),
     telnyxClient.listBillingGroups(),
     listPhoneNumbersInventory(),
     listCampaignsOverview(),
@@ -332,7 +357,7 @@ export async function getBillingFlowOverview(params?: {
       .lean()
       .exec(),
     TelnyxBillingMonthModel.find({
-      monthKey: { $in: expectedWindows.map((w) => w.monthKey) },
+      monthKey: { $in: windows24.map((w) => w.monthKey) },
     })
       .sort({ monthKey: -1 })
       .lean()
@@ -362,12 +387,33 @@ export async function getBillingFlowOverview(params?: {
   const sortedMonthDocs: ITelnyxBillingMonth[] = [...monthDocs].sort((a, b) =>
     b.monthKey.localeCompare(a.monthKey)
   );
+  const monthDocByKey = new Map(sortedMonthDocs.map((m) => [m.monthKey, m]));
 
-  const requestedMonth = params?.month?.trim();
-  const selectedDoc =
-    (requestedMonth
-      ? sortedMonthDocs.find((m) => m.monthKey === requestedMonth)
-      : undefined) ?? sortedMonthDocs[0];
+  const periodRes = resolvePeriodMonthKeys({
+    availableMonthKeysDesc: sortedMonthDocs.map((m) => m.monthKey),
+    currentMonthKey,
+    periodMode,
+    month: params?.month,
+    year: params?.year,
+    fromMonth: params?.fromMonth,
+    toMonth: params?.toMonth,
+  });
+
+  const selectedDocs = periodRes.selectedMonthKeys
+    .map((mk) => monthDocByKey.get(mk))
+    .filter((d): d is ITelnyxBillingMonth => Boolean(d));
+  const previousDocs = periodRes.previousMonthKeys
+    .map((mk) => monthDocByKey.get(mk))
+    .filter((d): d is ITelnyxBillingMonth => Boolean(d));
+
+  const agg = aggregateBillingMonthsData(selectedDocs, currentMonthKey);
+  const comparison = computePeriodComparison({
+    selectedDocs,
+    previousDocs,
+    previousLabel: periodRes.previousLabel,
+  });
+  const selectedMonthKeySet = new Set(periodRes.selectedMonthKeys);
+  const includesCurrentMonth = selectedMonthKeySet.has(currentMonthKey);
 
   // Build product attribution lookup maps across live + released numbers, profiles, and connections
   const productByDigits = new Map<string, string>();
@@ -465,56 +511,34 @@ export async function getBillingFlowOverview(params?: {
     inventory.rows.map((r) => [r.phoneDigits, r])
   );
 
-  const selectedTotals = selectedDoc?.totals ?? {
-    paymentsAmount: 0,
-    paymentsCount: 0,
-    existingMrc: 0,
-    newMrc: 0,
-    newOtc: 0,
-    surcharges: 0,
-    credits: 0,
-    promoCodes: 0,
-    adjustments: 0,
-    didMrcTotal: 0,
-    addonsMrcTotal: 0,
-    cnamMrcTotal: 0,
-    callForwardingMrcTotal: 0,
-    smsFeatureMrcTotal: 0,
-    campaign10DlcMrcTotal: 0,
-    campaign10DlcQuantity: 0,
-    totalFixedCost: 0,
-    smsBaseCost: 0,
-    smsCarrierFeeCost: 0,
-    smsUsageCost: 0,
-    smsParts: 0,
-    smsOutboundCount: 0,
-    smsInboundCount: 0,
-    voiceUsageCost: 0,
-    voiceBilledSec: 0,
-    voiceCallCount: 0,
-    totalMeteredCost: 0,
-    totalConsumptionCost: 0,
-  };
+  const selectedTotals = agg.totals;
+  const selectedMonthKey = periodRes.anchorMonth || currentMonthKey;
+  const isSelectedCurrent =
+    periodRes.periodMode === "monthly" && selectedMonthKey === currentMonthKey;
+  const monthsCount = Math.max(1, agg.monthsCount);
 
-  const selectedMonthKey = selectedDoc?.monthKey ?? currentMonthKey;
-  const isSelectedCurrent = selectedMonthKey === currentMonthKey;
+  const scaledCampaignsForFallback = campaignsData.campaigns.map((c) => ({
+    ...c,
+    monthlyFee:
+      (Number(c.monthlyFee) > 0 ? Number(c.monthlyFee) : 10) * monthsCount,
+  }));
 
   const productAttribution = computeProductCostAttribution({
-    numberBreakdowns: selectedDoc?.numberBreakdowns ?? [],
+    numberBreakdowns: agg.numberBreakdowns,
     liveNumbers: inventory.rows,
     productByDigits,
-    campaigns: campaignsData.campaigns,
+    campaigns: scaledCampaignsForFallback,
     ledger10DlcTotal: selectedTotals.campaign10DlcMrcTotal,
-    smsByProfile: selectedDoc?.smsByProfile ?? [],
+    smsByProfile: agg.smsByProfile,
     productByProfileId,
-    voiceByConnection: selectedDoc?.voiceByConnection ?? [],
+    voiceByConnection: agg.voiceByConnection,
     productByConnectionId,
     productByConnectionName,
     voice30dCostByProduct,
   });
 
   const rateCard = buildEffectiveRateCard({
-    summaryLines: selectedDoc?.summaryLines ?? [],
+    summaryLines: agg.summaryLines,
     smsBaseCost: selectedTotals.smsBaseCost,
     smsCarrierFeeCost: selectedTotals.smsCarrierFeeCost,
     smsUsageCost: selectedTotals.smsUsageCost,
@@ -522,15 +546,17 @@ export async function getBillingFlowOverview(params?: {
     voiceUsageCost: selectedTotals.voiceUsageCost,
     voiceBilledSec: selectedTotals.voiceBilledSec,
     newOtc: selectedTotals.newOtc,
+    monthsCount,
   });
 
-  // Build Per-Number Itemized Charge Rows
+  // Build Per-Number Itemized Charge Rows across the selected period
   const numberChargeMap = new Map<string, BillingNumberChargeRow>();
-  for (const nb of selectedDoc?.numberBreakdowns ?? []) {
+  for (const nb of agg.numberBreakdowns) {
     const live = liveByDigits.get(nb.phoneDigits);
     const prod =
       live?.product ?? productByDigits.get(nb.phoneDigits) ?? "Unassigned";
     const usage30d = live?.cost30d ?? 0;
+    const avgMoMrc = round2(nb.avgMonthlyMrc);
     numberChargeMap.set(nb.phoneDigits, {
       phoneDigits: nb.phoneDigits,
       phoneNumber: live?.phoneNumber ?? nb.phoneNumber,
@@ -539,12 +565,17 @@ export async function getBillingFlowOverview(params?: {
       usageStatus: live ? live.usageStatus : "released",
       doNotRelease: live?.doNotRelease ?? false,
       campaignId: live?.campaignId ?? null,
+      campaignName: live?.campaignName ?? null,
       profileName: live?.profileName ?? null,
       tags: live ? getMergedDisplayTags(live.telnyxTags, live.customTags) : [],
       purposeNote: live?.purposeNote ?? null,
       assignedOwnerLabel: live?.assignedOwnerLabel ?? null,
-      voiceForwardingEnabled: live?.voiceForwardingEnabled ?? nb.callForwardingMrc > 0,
+      voiceForwardingEnabled:
+        live?.voiceForwardingEnabled ?? nb.callForwardingMrc > 0,
       cnamListingEnabled: live?.cnamListingEnabled ?? nb.cnamMrc > 0,
+      monthsBilled: nb.monthsBilled,
+      avgMonthlyMrc: avgMoMrc,
+      annualizedMrc: round2(avgMoMrc * 12),
       baseDidMrc: round2(nb.baseDidMrc),
       smsMrc: round2(nb.smsMrc),
       callForwardingMrc: round2(nb.callForwardingMrc),
@@ -556,14 +587,17 @@ export async function getBillingFlowOverview(params?: {
       outbound30d: live?.outboundCount30d ?? 0,
       inbound30d: live?.inboundCount30d ?? 0,
       calls30d: live?.callCount30d ?? 0,
-      totalMonthlyWithUsage: round4(nb.totalMrc + nb.otcCost + usage30d),
+      totalMonthlyWithUsage: round4(
+        nb.totalMrc + nb.otcCost + (includesCurrentMonth ? usage30d : 0)
+      ),
     });
   }
 
-  if (isSelectedCurrent) {
+  if (includesCurrentMonth) {
     for (const live of inventory.rows) {
       if (numberChargeMap.has(live.phoneDigits)) continue;
       const cb = live.costBreakdown;
+      const avgMoMrc = round2(cb.totalMrc);
       numberChargeMap.set(live.phoneDigits, {
         phoneDigits: live.phoneDigits,
         phoneNumber: live.phoneNumber,
@@ -572,12 +606,16 @@ export async function getBillingFlowOverview(params?: {
         usageStatus: live.usageStatus,
         doNotRelease: live.doNotRelease,
         campaignId: live.campaignId,
+        campaignName: live.campaignName,
         profileName: live.profileName,
         tags: getMergedDisplayTags(live.telnyxTags, live.customTags),
         purposeNote: live.purposeNote ?? null,
         assignedOwnerLabel: live.assignedOwnerLabel ?? null,
         voiceForwardingEnabled: live.voiceForwardingEnabled,
         cnamListingEnabled: live.cnamListingEnabled,
+        monthsBilled: 1,
+        avgMonthlyMrc: avgMoMrc,
+        annualizedMrc: round2(avgMoMrc * 12),
         baseDidMrc: round2(cb.baseDidMrc),
         smsMrc: round2(cb.smsMrc),
         callForwardingMrc: round2(cb.callForwardingMrc),
@@ -600,9 +638,13 @@ export async function getBillingFlowOverview(params?: {
     (a, b) => b.totalMonthlyWithUsage - a.totalMonthlyWithUsage
   );
 
-  // Build 12-Month Chronological Trend Series
-  const monthDocByKey = new Map(sortedMonthDocs.map((m) => [m.monthKey, m]));
-  const trend12m: BillingMonthTrendPoint[] = [...expectedWindows]
+  // Build Chronological Trend Series (12m default, up to 24m if older months are cached)
+  const oldestCachedKey =
+    sortedMonthDocs[sortedMonthDocs.length - 1]?.monthKey ?? oldest12Key;
+  const chartWindows = windows24.filter(
+    (w) => w.monthKey >= oldestCachedKey || w.monthKey >= oldest12Key
+  );
+  const trend12m: BillingMonthTrendPoint[] = [...chartWindows]
     .reverse()
     .map((w) => {
       const m = monthDocByKey.get(w.monthKey);
@@ -618,6 +660,7 @@ export async function getBillingFlowOverview(params?: {
         monthKey: w.monthKey,
         label: formatMonthLabel(w.monthKey, false),
         isCurrentMonth: w.isCurrentMonth,
+        inSelectedPeriod: selectedMonthKeySet.has(w.monthKey),
         didMrc,
         addonsMrc,
         campaign10DlcMrc,
@@ -637,7 +680,7 @@ export async function getBillingFlowOverview(params?: {
       };
     });
 
-  // Build Invoices Archive enriched with cached monthly totals where available
+  // Build Invoices Archive enriched with cached monthly totals & period flag
   const invoices: TelnyxInvoiceRow[] = rawInvoices.map((inv) => {
     const mk = inv.periodStart.slice(0, 7);
     const cached = monthDocByKey.get(mk);
@@ -654,21 +697,111 @@ export async function getBillingFlowOverview(params?: {
       estimatedTotalSpend: cached
         ? round2(cached.totals.totalConsumptionCost)
         : null,
+      inSelectedPeriod: selectedMonthKeySet.has(mk),
     };
   });
 
-  const selectedLabel = formatMonthLabel(selectedMonthKey, isSelectedCurrent);
+  // Live Inventory Snapshot & Annualized Run-Rate for Projections & Calculator
+  const vanityNumbers = inventory.rows.filter((r) =>
+    String(r.phoneNumberType ?? "")
+      .toLowerCase()
+      .includes("vanity")
+  ).length;
+  const localNumbers = Math.max(0, inventory.rows.length - vanityNumbers);
+  const activeCampaignList = campaignsData.campaigns.filter((c) =>
+    ["ACTIVE", "MNO_PROVISIONED", "TCR_ACCEPTED", "APPROVED"].includes(
+      String(c.status || "").toUpperCase()
+    )
+  );
+  const cnamEnabledNumbers = inventory.rows.filter(
+    (r) => r.cnamListingEnabled || r.costBreakdown.cnamMrc > 0
+  ).length;
+  const callForwardingNumbers = inventory.rows.filter(
+    (r) => r.voiceForwardingEnabled || r.costBreakdown.callForwardingMrc > 0
+  ).length;
+  const smsEnabledNumbers = inventory.rows.filter(
+    (r) => Boolean(r.messagingProfileId) || r.costBreakdown.smsMrc > 0
+  ).length;
+
+  const liveNumbersMrc = inventory.rows.reduce(
+    (s, r) => s + r.costBreakdown.totalMrc,
+    0
+  );
+  const liveCampaignsMrc = activeCampaignList.reduce(
+    (s, c) => s + (Number(c.monthlyFee) > 0 ? Number(c.monthlyFee) : 10),
+    0
+  );
+  const currentMonthlyFixedRunRate = round2(liveNumbersMrc + liveCampaignsMrc);
+
+  const closedInSelected = selectedDocs.filter(
+    (d) => !d.isCurrentMonth && d.monthKey !== currentMonthKey
+  );
+  const recentClosedFallback = sortedMonthDocs
+    .filter((d) => !d.isCurrentMonth && d.monthKey !== currentMonthKey)
+    .slice(0, 3);
+  const paceDocs =
+    closedInSelected.length > 0
+      ? closedInSelected
+      : recentClosedFallback.length > 0
+        ? recentClosedFallback
+        : selectedDocs;
+  const paceDenom = Math.max(1, paceDocs.length);
+
+  const avgMonthlySmsSegments = Math.round(
+    paceDocs.reduce((s, d) => s + (d.totals?.smsParts ?? 0), 0) / paceDenom
+  );
+  const avgMonthlyVoiceMinutes = round2(
+    paceDocs.reduce((s, d) => s + (d.totals?.voiceBilledSec ?? 0) / 60, 0) /
+      paceDenom
+  );
+  const paceMeteredMonthly =
+    paceDocs.reduce((s, d) => s + (d.totals?.totalMeteredCost ?? 0), 0) /
+    paceDenom;
+
+  const effectiveSmsBaseRate =
+    selectedTotals.smsParts > 0
+      ? round4(selectedTotals.smsBaseCost / selectedTotals.smsParts)
+      : 0.004;
+  const effectiveSmsCarrierRate =
+    selectedTotals.smsParts > 0
+      ? round4(selectedTotals.smsCarrierFeeCost / selectedTotals.smsParts)
+      : 0.0042;
+  const effectiveSmsRatePerSegment =
+    selectedTotals.smsParts > 0
+      ? round4(selectedTotals.smsUsageCost / selectedTotals.smsParts)
+      : 0.0082;
+  const totalVoiceMins = selectedTotals.voiceBilledSec / 60;
+  const effectiveVoiceRatePerMin =
+    totalVoiceMins > 0
+      ? round4(selectedTotals.voiceUsageCost / totalVoiceMins)
+      : 0.007;
+
+  const fixedRunRateBase =
+    currentMonthlyFixedRunRate > 0
+      ? currentMonthlyFixedRunRate
+      : selectedTotals.totalFixedCost / monthsCount;
+  const annualizedRunRateSpend = round2(
+    (fixedRunRateBase + paceMeteredMonthly) * 12
+  );
+
+  const selectedLabel = periodRes.label;
   const optimizer = computeCostOptimizations({
     liveNumbers: inventory.rows,
     autoRecharge,
-    paymentsCount: selectedTotals.paymentsCount,
-    paymentsAmount: selectedTotals.paymentsAmount,
+    paymentsCount: Math.round(selectedTotals.paymentsCount / monthsCount),
+    paymentsAmount: round2(selectedTotals.paymentsAmount / monthsCount),
     monthLabel: selectedLabel,
   });
 
+  const latestSyncedDoc = selectedDocs[0] ?? sortedMonthDocs[0];
+
   return {
     viewerRole: params?.viewerRole ?? "ADMIN",
+    periodMode: periodRes.periodMode,
     selectedMonth: selectedMonthKey,
+    selectedYear: periodRes.selectedYear,
+    fromMonth: periodRes.fromMonth,
+    toMonth: periodRes.toMonth,
     availableMonths: sortedMonthDocs.map((m) => ({
       monthKey: m.monthKey,
       label: formatMonthLabel(m.monthKey, m.monthKey === currentMonthKey),
@@ -676,20 +809,40 @@ export async function getBillingFlowOverview(params?: {
       totalConsumptionCost: round2(m.totals.totalConsumptionCost),
       paymentsAmount: round2(m.totals.paymentsAmount),
     })),
+    availableYears: buildAvailableYearsList(sortedMonthDocs, currentMonthKey),
     lastBillingSyncAt: settings?.lastBillingSyncAt
       ? new Date(settings.lastBillingSyncAt).toISOString()
-      : selectedDoc?.syncedAt
-        ? new Date(selectedDoc.syncedAt).toISOString()
+      : latestSyncedDoc?.syncedAt
+        ? new Date(latestSyncedDoc.syncedAt).toISOString()
         : null,
     wallet,
     autoRecharge,
+    liveInventorySnapshot: {
+      totalNumbers: inventory.rows.length,
+      localNumbers,
+      vanityNumbers,
+      activeCampaigns: activeCampaignList.length,
+      cnamEnabledNumbers,
+      callForwardingNumbers,
+      smsEnabledNumbers,
+      currentMonthlyFixedRunRate,
+      avgMonthlySmsSegments,
+      avgMonthlyVoiceMinutes,
+      effectiveSmsRatePerSegment,
+      effectiveSmsBaseRate,
+      effectiveSmsCarrierRate,
+      effectiveVoiceRatePerMin,
+    },
     selectedMonthSummary: {
+      periodMode: periodRes.periodMode,
+      monthsCount,
+      includedMonths: agg.includedMonths,
       monthKey: selectedMonthKey,
       label: selectedLabel,
-      startDate: selectedDoc?.startDate ?? `${selectedMonthKey}-01`,
-      endDate: selectedDoc?.endDate ?? `${selectedMonthKey}-28`,
+      startDate: agg.startDate,
+      endDate: agg.endDate,
       isCurrentMonth: isSelectedCurrent,
-      currency: selectedDoc?.currency ?? "USD",
+      currency: agg.currency,
       paymentsAmount: round2(selectedTotals.paymentsAmount),
       paymentsCount: selectedTotals.paymentsCount,
       existingMrc: round2(selectedTotals.existingMrc),
@@ -715,13 +868,22 @@ export async function getBillingFlowOverview(params?: {
       voiceCallCount: selectedTotals.voiceCallCount,
       totalMeteredCost: round2(selectedTotals.totalMeteredCost),
       totalConsumptionCost: round2(selectedTotals.totalConsumptionCost),
+      monthlyAverageSpend: round2(
+        selectedTotals.totalConsumptionCost / monthsCount
+      ),
+      monthlyAverageFixed: round2(selectedTotals.totalFixedCost / monthsCount),
+      monthlyAverageMetered: round2(
+        selectedTotals.totalMeteredCost / monthsCount
+      ),
+      annualizedRunRateSpend,
       netWalletDelta: round2(
         selectedTotals.paymentsAmount - selectedTotals.totalConsumptionCost
       ),
+      comparison,
     },
     trend12m,
     productAttribution,
-    categoryLines: selectedDoc?.summaryLines ?? [],
+    categoryLines: agg.summaryLines,
     rateCard,
     numberCharges,
     invoices,

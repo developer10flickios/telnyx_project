@@ -300,6 +300,51 @@ export interface TelnyxAutoRechargePrefs {
   invoiceEnabled: boolean;
 }
 
+export type BillingPeriodMode =
+  | "monthly"
+  | "quarterly"
+  | "semiannual"
+  | "yearly"
+  | "custom";
+
+export type PricingUnitMode = "monthly" | "yearly";
+
+export type BillingCostCategoryFilter =
+  | "all"
+  | "fixed"
+  | "usage"
+  | "dids"
+  | "addons"
+  | "10dlc"
+  | "otc";
+
+export type BillingNumberHealthFilter =
+  | "all"
+  | "used"
+  | "idle_30d"
+  | "available"
+  | "protected";
+
+export interface BillingPeriodComparison {
+  prevLabel: string;
+  prevMonthsCount: number;
+  prevTotalSpend: number;
+  prevFixedCost: number;
+  prevMeteredCost: number;
+  deltaAmount: number;
+  deltaPct: number | null;
+}
+
+export interface BillingAvailableYear {
+  year: string;
+  label: string;
+  monthsCount: number;
+  totalConsumptionCost: number;
+  paymentsAmount: number;
+  isRolling12m?: boolean;
+  isYtd?: boolean;
+}
+
 export interface TelnyxInvoiceRow {
   invoiceId: string;
   fileId: string | null;
@@ -311,6 +356,7 @@ export interface TelnyxInvoiceRow {
   meteredCostTotal: number | null;
   paymentsTotal: number | null;
   estimatedTotalSpend: number | null;
+  inSelectedPeriod?: boolean;
 }
 
 export interface BillingSummaryCategoryLine {
@@ -343,12 +389,16 @@ export interface BillingNumberChargeRow {
   usageStatus: UsageStatus | "released";
   doNotRelease: boolean;
   campaignId: string | null;
+  campaignName?: string | null;
   profileName: string | null;
   tags?: string[];
   purposeNote?: string | null;
   assignedOwnerLabel?: string | null;
   voiceForwardingEnabled: boolean;
   cnamListingEnabled: boolean;
+  monthsBilled: number;
+  avgMonthlyMrc: number;
+  annualizedMrc: number;
   baseDidMrc: number;
   smsMrc: number;
   callForwardingMrc: number;
@@ -392,6 +442,7 @@ export interface BillingMonthTrendPoint {
   monthKey: string;
   label: string;
   isCurrentMonth: boolean;
+  inSelectedPeriod?: boolean;
   didMrc: number;
   addonsMrc: number;
   campaign10DlcMrc: number;
@@ -413,15 +464,26 @@ export interface BillingMonthTrendPoint {
 export interface RateCardEntry {
   id: string;
   title: string;
+  plainTitle: string;
+  plainDescription: string;
   category:
     | "Fixed Monthly (MRC)"
     | "Add-on Feature (MRC)"
     | "Compliance (MRC)"
     | "One-Time (OTC)"
     | "Pay-As-You-Go Usage";
+  billingModel: "recurring" | "usage" | "one_time";
+  isOptionalAddon: boolean;
   rateDisplay: string;
+  rateYearlyDisplay: string;
+  unitRateMonthly: number;
+  unitRateYearly: number;
+  activeQuantity: number;
+  unitLabel: string;
   activeUnitsDisplay: string;
   monthlySpend: number;
+  periodSpend: number;
+  annualizedSpend: number;
   notes: string;
 }
 
@@ -466,9 +528,30 @@ export interface CostOptimizationSummary {
   }>;
 }
 
+export interface LiveBillingInventorySnapshot {
+  totalNumbers: number;
+  localNumbers: number;
+  vanityNumbers: number;
+  activeCampaigns: number;
+  cnamEnabledNumbers: number;
+  callForwardingNumbers: number;
+  smsEnabledNumbers: number;
+  currentMonthlyFixedRunRate: number;
+  avgMonthlySmsSegments: number;
+  avgMonthlyVoiceMinutes: number;
+  effectiveSmsRatePerSegment: number;
+  effectiveSmsBaseRate: number;
+  effectiveSmsCarrierRate: number;
+  effectiveVoiceRatePerMin: number;
+}
+
 export interface TelnyxBillingOverviewResponse {
   viewerRole: "ADMIN" | "VIEWER";
+  periodMode: BillingPeriodMode;
   selectedMonth: string;
+  selectedYear: string;
+  fromMonth: string;
+  toMonth: string;
   availableMonths: Array<{
     monthKey: string;
     label: string;
@@ -476,10 +559,15 @@ export interface TelnyxBillingOverviewResponse {
     totalConsumptionCost: number;
     paymentsAmount: number;
   }>;
+  availableYears: BillingAvailableYear[];
   lastBillingSyncAt: string | null;
   wallet: TelnyxWalletBalance | null;
   autoRecharge: TelnyxAutoRechargePrefs | null;
+  liveInventorySnapshot: LiveBillingInventorySnapshot;
   selectedMonthSummary: {
+    periodMode: BillingPeriodMode;
+    monthsCount: number;
+    includedMonths: string[];
     monthKey: string;
     label: string;
     startDate: string;
@@ -511,7 +599,12 @@ export interface TelnyxBillingOverviewResponse {
     voiceCallCount: number;
     totalMeteredCost: number;
     totalConsumptionCost: number;
+    monthlyAverageSpend: number;
+    monthlyAverageFixed: number;
+    monthlyAverageMetered: number;
+    annualizedRunRateSpend: number;
     netWalletDelta: number;
+    comparison: BillingPeriodComparison | null;
   };
   trend12m: BillingMonthTrendPoint[];
   productAttribution: ProductCostAttributionRow[];

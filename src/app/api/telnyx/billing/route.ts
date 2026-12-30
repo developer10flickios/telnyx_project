@@ -17,9 +17,18 @@ export async function GET(req: NextRequest) {
   if (!guard.ok) return guard.response;
 
   try {
-    const month = req.nextUrl.searchParams.get("month") ?? undefined;
+    const sp = req.nextUrl.searchParams;
+    const periodMode = sp.get("periodMode") ?? undefined;
+    const month = sp.get("month") ?? undefined;
+    const year = sp.get("year") ?? undefined;
+    const fromMonth = sp.get("fromMonth") ?? undefined;
+    const toMonth = sp.get("toMonth") ?? undefined;
     const data = await getBillingFlowOverview({
+      periodMode,
       month,
+      year,
+      fromMonth,
+      toMonth,
       viewerRole: guard.actor.role,
     });
     return NextResponse.json(data);
@@ -42,7 +51,7 @@ export async function POST(req: NextRequest) {
 
       const monthsBack = Math.min(
         24,
-        Math.max(1, Number(body?.monthsBack) || 12)
+        Math.max(1, Number(body?.monthsBack) || 24)
       );
       await syncBillingLedger({
         monthsBack,
@@ -58,7 +67,7 @@ export async function POST(req: NextRequest) {
         action: "telnyx.billing.sync_ledger",
         summary: `${guard.actor.email} synced ${monthsBack}-month Telnyx billing ledger & usage reports`,
         targetType: "billing_ledger",
-        targetId: body?.month ? String(body.month) : "12m",
+        targetId: body?.month ? String(body.month) : `${monthsBack}m`,
         metadata: {
           monthsBack,
           forceRefreshAll: Boolean(body?.forceRefreshAll),
@@ -66,7 +75,11 @@ export async function POST(req: NextRequest) {
       });
 
       const data = await getBillingFlowOverview({
+        periodMode: body?.periodMode ? String(body.periodMode) : undefined,
         month: body?.month ? String(body.month) : undefined,
+        year: body?.year ? String(body.year) : undefined,
+        fromMonth: body?.fromMonth ? String(body.fromMonth) : undefined,
+        toMonth: body?.toMonth ? String(body.toMonth) : undefined,
         viewerRole: guard.actor.role,
       });
       return NextResponse.json(data);

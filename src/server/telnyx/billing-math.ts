@@ -1,10 +1,14 @@
 import { canonicalPhoneDigits, toE164 } from "@/lib/utils";
 import type {
+  ITelnyxBillingMonth,
   StoredConnectionVoiceUsageItem,
   StoredNumberChargeItem,
   StoredProfileSmsUsageItem,
 } from "@/models/telnyx-billing-month.model";
 import type {
+  BillingAvailableYear,
+  BillingPeriodComparison,
+  BillingPeriodMode,
   BillingSummaryCategoryLine,
   CostOptimizationCandidate,
   CostOptimizationSummary,
@@ -15,6 +19,11 @@ import type {
   TelnyxCampaignRow,
   TelnyxNumberRow,
 } from "@/types/telnyx";
+
+export interface AggregatedNumberChargeItem extends StoredNumberChargeItem {
+  monthsBilled: number;
+  avgMonthlyMrc: number;
+}
 
 export function round2(n: number): number {
   return Math.round((Number(n) || 0) * 100) / 100;
@@ -749,7 +758,9 @@ export function buildEffectiveRateCard(params: {
   voiceUsageCost: number;
   voiceBilledSec: number;
   newOtc: number;
+  monthsCount?: number;
 }): RateCardEntry[] {
+  const monthsCount = Math.max(1, params.monthsCount ?? 1);
   const byAlias = new Map(params.summaryLines.map((l) => [l.alias, l]));
   const local = byAlias.get("local");
   const vanity = byAlias.get("vanity");
@@ -768,92 +779,263 @@ export function buildEffectiveRateCard(params: {
   const avgVoicePerMin =
     voiceMinutes > 0 ? params.voiceUsageCost / voiceMinutes : 0.007;
 
+  const localUnitMo = round4(local?.unitRateEstimate ?? 1.0);
+  const localPeriodSpend = round2(
+    (local?.existingMrc ?? 0) + (local?.newMrc ?? 0)
+  );
+  const localAvgMo = round2(localPeriodSpend / monthsCount);
+  const localQty = local?.totalQuantity ?? 0;
+
+  const vanityUnitMo = round4(vanity?.unitRateEstimate ?? 2.0);
+  const vanityPeriodSpend = round2(
+    (vanity?.existingMrc ?? 0) + (vanity?.newMrc ?? 0)
+  );
+  const vanityAvgMo = round2(vanityPeriodSpend / monthsCount);
+  const vanityQty = vanity?.totalQuantity ?? 0;
+
+  const dlcUnitMo = round4(dlc?.unitRateEstimate ?? 10.0);
+  const dlcPeriodSpend = round2(dlc?.totalAmount ?? 0);
+  const dlcAvgMo = round2(dlcPeriodSpend / monthsCount);
+  const dlcQty = dlc?.totalQuantity ?? 0;
+
+  const cnamUnitMo = round4(cnam?.unitRateEstimate ?? 0.4);
+  const cnamPeriodSpend = round2(cnam?.totalAmount ?? 0);
+  const cnamAvgMo = round2(cnamPeriodSpend / monthsCount);
+  const cnamQty = cnam?.totalQuantity ?? 0;
+
+  const cfUnitMo = round4(cf?.unitRateEstimate ?? 0.2);
+  const cfPeriodSpend = round2(cf?.totalAmount ?? 0);
+  const cfAvgMo = round2(cfPeriodSpend / monthsCount);
+  const cfQty = cf?.totalQuantity ?? 0;
+
+  const smsFeatUnitMo = round4(smsFeat?.unitRateEstimate ?? 0.1);
+  const smsFeatPeriodSpend = round2(smsFeat?.totalAmount ?? 0);
+  const smsFeatAvgMo = round2(smsFeatPeriodSpend / monthsCount);
+  const smsFeatQty = smsFeat?.totalQuantity ?? 0;
+
+  const otcPeriodSpend = round2(params.newOtc);
+  const otcAvgMo = round2(otcPeriodSpend / monthsCount);
+  const otcQty = (local?.newQuantity ?? 0) + (vanity?.newQuantity ?? 0);
+
+  const smsPeriodSpend = round2(params.smsUsageCost);
+  const smsAvgMo = round2(smsPeriodSpend / monthsCount);
+
+  const voicePeriodSpend = round2(params.voiceUsageCost);
+  const voiceAvgMo = round2(voicePeriodSpend / monthsCount);
+
   return [
     {
       id: "local-did",
       title: "US Local Phone Number (DID)",
+      plainTitle: "Standard Local Phone Numbers",
+      plainDescription:
+        "Monthly line rent for every active 10-digit US local phone number in your account.",
       category: "Fixed Monthly (MRC)",
-      rateDisplay: `$${(local?.unitRateEstimate ?? 1.0).toFixed(2)} / number / mo`,
-      activeUnitsDisplay: `${local?.totalQuantity ?? 0} active numbers`,
-      monthlySpend: round2((local?.existingMrc ?? 0) + (local?.newMrc ?? 0)),
+      billingModel: "recurring",
+      isOptionalAddon: false,
+      rateDisplay: `$${localUnitMo.toFixed(2)} / number / mo`,
+      rateYearlyDisplay: `$${(localUnitMo * 12).toFixed(2)} / number / yr`,
+      unitRateMonthly: localUnitMo,
+      unitRateYearly: round2(localUnitMo * 12),
+      activeQuantity: localQty,
+      unitLabel: "numbers",
+      activeUnitsDisplay:
+        monthsCount > 1
+          ? `~${localQty} avg active numbers`
+          : `${localQty} active numbers`,
+      monthlySpend: localAvgMo,
+      periodSpend: localPeriodSpend,
+      annualizedSpend: round2(
+        localQty > 0 ? localQty * localUnitMo * 12 : localAvgMo * 12
+      ),
       notes:
         "Standard 10-digit local numbers; newly purchased numbers prorate in month 1.",
     },
     {
       id: "vanity-did",
       title: "Vanity Phone Number (DID)",
+      plainTitle: "Custom / Vanity Phone Numbers",
+      plainDescription:
+        "Higher monthly rent for memorable or custom-pattern phone numbers.",
       category: "Fixed Monthly (MRC)",
-      rateDisplay: `$${(vanity?.unitRateEstimate ?? 2.0).toFixed(2)} / number / mo`,
-      activeUnitsDisplay: `${vanity?.totalQuantity ?? 0} vanity numbers`,
-      monthlySpend: round2((vanity?.existingMrc ?? 0) + (vanity?.newMrc ?? 0)),
+      billingModel: "recurring",
+      isOptionalAddon: false,
+      rateDisplay: `$${vanityUnitMo.toFixed(2)} / number / mo`,
+      rateYearlyDisplay: `$${(vanityUnitMo * 12).toFixed(2)} / number / yr`,
+      unitRateMonthly: vanityUnitMo,
+      unitRateYearly: round2(vanityUnitMo * 12),
+      activeQuantity: vanityQty,
+      unitLabel: "vanity numbers",
+      activeUnitsDisplay:
+        monthsCount > 1
+          ? `~${vanityQty} avg vanity numbers`
+          : `${vanityQty} vanity numbers`,
+      monthlySpend: vanityAvgMo,
+      periodSpend: vanityPeriodSpend,
+      annualizedSpend: round2(
+        vanityQty > 0 ? vanityQty * vanityUnitMo * 12 : vanityAvgMo * 12
+      ),
       notes: "Custom pattern / memorable DID phone numbers.",
     },
     {
       id: "10dlc-campaign",
       title: "10DLC Carrier Campaign Registration",
+      plainTitle: "US Carrier SMS Compliance (10DLC)",
+      plainDescription:
+        "Required US mobile carrier registration fee to send business SMS. Each campaign covers up to 49 numbers.",
       category: "Compliance (MRC)",
-      rateDisplay: `$${(dlc?.unitRateEstimate ?? 10.0).toFixed(2)} / campaign / mo`,
-      activeUnitsDisplay: `${dlc?.totalQuantity ?? 0} active campaigns (up to 49 numbers each)`,
-      monthlySpend: round2(dlc?.totalAmount ?? 0),
+      billingModel: "recurring",
+      isOptionalAddon: false,
+      rateDisplay: `$${dlcUnitMo.toFixed(2)} / campaign / mo`,
+      rateYearlyDisplay: `$${(dlcUnitMo * 12).toFixed(2)} / campaign / yr`,
+      unitRateMonthly: dlcUnitMo,
+      unitRateYearly: round2(dlcUnitMo * 12),
+      activeQuantity: dlcQty,
+      unitLabel: "campaigns",
+      activeUnitsDisplay: `${dlcQty} active campaigns (up to 49 numbers each)`,
+      monthlySpend: dlcAvgMo,
+      periodSpend: dlcPeriodSpend,
+      annualizedSpend: round2(
+        dlcQty > 0 ? dlcQty * dlcUnitMo * 12 : dlcAvgMo * 12
+      ),
       notes:
         "TCR + US carrier monthly compliance fee for Standard/Marketing/Customer Care campaigns.",
     },
     {
       id: "cnam-listing",
       title: "CNAM Outbound Caller ID Listing",
+      plainTitle: "Caller ID Name Display (CNAM)",
+      plainDescription:
+        "Optional add-on that shows your business name on outbound voice calls. Not needed for SMS-only numbers.",
       category: "Add-on Feature (MRC)",
-      rateDisplay: `$${(cnam?.unitRateEstimate ?? 0.4).toFixed(2)} / number / mo`,
-      activeUnitsDisplay: `${cnam?.totalQuantity ?? 0} CNAM-enabled numbers`,
-      monthlySpend: round2(cnam?.totalAmount ?? 0),
+      billingModel: "recurring",
+      isOptionalAddon: true,
+      rateDisplay: `$${cnamUnitMo.toFixed(2)} / number / mo`,
+      rateYearlyDisplay: `$${(cnamUnitMo * 12).toFixed(2)} / number / yr`,
+      unitRateMonthly: cnamUnitMo,
+      unitRateYearly: round2(cnamUnitMo * 12),
+      activeQuantity: cnamQty,
+      unitLabel: "CNAM numbers",
+      activeUnitsDisplay: `${cnamQty} CNAM-enabled numbers`,
+      monthlySpend: cnamAvgMo,
+      periodSpend: cnamPeriodSpend,
+      annualizedSpend: round2(
+        cnamQty > 0 ? cnamQty * cnamUnitMo * 12 : cnamAvgMo * 12
+      ),
       notes:
         "Displays business caller ID name on outbound voice calls; unnecessary on SMS-only numbers.",
     },
     {
       id: "call-forwarding",
       title: "Voice Call Forwarding Feature",
+      plainTitle: "Incoming Call Forwarding Add-on",
+      plainDescription:
+        "Optional monthly fee on numbers configured to forward incoming calls to another phone.",
       category: "Add-on Feature (MRC)",
-      rateDisplay: `$${(cf?.unitRateEstimate ?? 0.2).toFixed(2)} / number / mo`,
-      activeUnitsDisplay: `${cf?.totalQuantity ?? 0} forwarding numbers`,
-      monthlySpend: round2(cf?.totalAmount ?? 0),
+      billingModel: "recurring",
+      isOptionalAddon: true,
+      rateDisplay: `$${cfUnitMo.toFixed(2)} / number / mo`,
+      rateYearlyDisplay: `$${(cfUnitMo * 12).toFixed(2)} / number / yr`,
+      unitRateMonthly: cfUnitMo,
+      unitRateYearly: round2(cfUnitMo * 12),
+      activeQuantity: cfQty,
+      unitLabel: "forwarding numbers",
+      activeUnitsDisplay: `${cfQty} forwarding numbers`,
+      monthlySpend: cfAvgMo,
+      periodSpend: cfPeriodSpend,
+      annualizedSpend: round2(cfQty > 0 ? cfQty * cfUnitMo * 12 : cfAvgMo * 12),
       notes:
         "Monthly feature fee per number with Call Forwarding enabled (plus per-minute forwarded leg usage).",
     },
     {
       id: "sms-capability",
       title: "SMS Messaging Capability on DID",
+      plainTitle: "SMS Texting Feature on Number",
+      plainDescription:
+        "Small monthly feature charge enabling a phone number to send and receive SMS messages.",
       category: "Add-on Feature (MRC)",
-      rateDisplay: `$${(smsFeat?.unitRateEstimate ?? 0.1).toFixed(2)} / number / mo`,
-      activeUnitsDisplay: `${smsFeat?.totalQuantity ?? 0} SMS-enabled numbers`,
-      monthlySpend: round2(smsFeat?.totalAmount ?? 0),
+      billingModel: "recurring",
+      isOptionalAddon: false,
+      rateDisplay: `$${smsFeatUnitMo.toFixed(2)} / number / mo`,
+      rateYearlyDisplay: `$${(smsFeatUnitMo * 12).toFixed(2)} / number / yr`,
+      unitRateMonthly: smsFeatUnitMo,
+      unitRateYearly: round2(smsFeatUnitMo * 12),
+      activeQuantity: smsFeatQty,
+      unitLabel: "SMS numbers",
+      activeUnitsDisplay: `${smsFeatQty} SMS-enabled numbers`,
+      monthlySpend: smsFeatAvgMo,
+      periodSpend: smsFeatPeriodSpend,
+      annualizedSpend: round2(
+        smsFeatQty > 0 ? smsFeatQty * smsFeatUnitMo * 12 : smsFeatAvgMo * 12
+      ),
       notes:
         "Telnyx monthly messaging enablement fee on SMS-capable long-code numbers.",
     },
     {
       id: "number-otc",
       title: "New Number Setup Fee (OTC)",
+      plainTitle: "New Number Purchase Setup Fee",
+      plainDescription:
+        "Charged once only when you buy a brand-new phone number (never charged again on renewals).",
       category: "One-Time (OTC)",
+      billingModel: "one_time",
+      isOptionalAddon: false,
       rateDisplay: "~$0.79 – $1.00 / new order",
-      activeUnitsDisplay: `${local?.newQuantity ?? 0} newly ordered this cycle`,
-      monthlySpend: round2(params.newOtc),
+      rateYearlyDisplay: "~$0.79 – $1.00 / new order (one-time)",
+      unitRateMonthly: 0.89,
+      unitRateYearly: 0.89,
+      activeQuantity: otcQty,
+      unitLabel: "new orders",
+      activeUnitsDisplay:
+        monthsCount > 1
+          ? `${otcQty} newly ordered in period`
+          : `${otcQty} newly ordered this cycle`,
+      monthlySpend: otcAvgMo,
+      periodSpend: otcPeriodSpend,
+      annualizedSpend: round2(otcAvgMo * 12),
       notes: "One-time provisioning fee charged only when buying new numbers.",
     },
     {
       id: "sms-usage",
       title: "SMS / MMS Pay-As-You-Go Segments",
+      plainTitle: "SMS Text Traffic (Base + Carrier Fees)",
+      plainDescription:
+        "Pay only per text segment sent or received: Telnyx platform fee plus T-Mobile / AT&T / Verizon carrier fee.",
       category: "Pay-As-You-Go Usage",
-      rateDisplay: `~$${avgSmsAllIn.toFixed(4)} / segment ($${avgSmsBase.toFixed(4)} base + $${avgCarrierFee.toFixed(4)} carrier)`,
+      billingModel: "usage",
+      isOptionalAddon: false,
+      rateDisplay: `~$${avgSmsAllIn.toFixed(4)} / seg ($${avgSmsBase.toFixed(4)} base + $${avgCarrierFee.toFixed(4)} carrier)`,
+      rateYearlyDisplay: `~$${(avgSmsAllIn * 1000).toFixed(2)} per 1,000 segments`,
+      unitRateMonthly: round4(avgSmsAllIn),
+      unitRateYearly: round4(avgSmsAllIn),
+      activeQuantity: params.smsParts,
+      unitLabel: "segments",
       activeUnitsDisplay: `${params.smsParts.toLocaleString("en-US")} segments`,
-      monthlySpend: round2(params.smsUsageCost),
+      monthlySpend: smsAvgMo,
+      periodSpend: smsPeriodSpend,
+      annualizedSpend: round2(smsAvgMo * 12),
       notes:
         "Combines Telnyx platform rate (~$0.004/part) + US carrier passthrough surcharges (T-Mobile, AT&T, Verizon).",
     },
     {
       id: "voice-usage",
       title: "Voice & Call Forwarding Minutes",
+      plainTitle: "Voice Call & Forwarding Minutes",
+      plainDescription:
+        "Pay per billed minute for inbound, outbound, or forwarded phone calls.",
       category: "Pay-As-You-Go Usage",
+      billingModel: "usage",
+      isOptionalAddon: false,
       rateDisplay: `~$${avgVoicePerMin.toFixed(4)} / billed min`,
+      rateYearlyDisplay: `~$${(avgVoicePerMin * 1000).toFixed(2)} per 1,000 mins`,
+      unitRateMonthly: round4(avgVoicePerMin),
+      unitRateYearly: round4(avgVoicePerMin),
+      activeQuantity: round2(voiceMinutes),
+      unitLabel: "mins",
       activeUnitsDisplay: `${voiceMinutes.toFixed(1)} billed mins`,
-      monthlySpend: round2(params.voiceUsageCost),
+      monthlySpend: voiceAvgMo,
+      periodSpend: voicePeriodSpend,
+      annualizedSpend: round2(voiceAvgMo * 12),
       notes:
         "Inbound & outbound SIP trunking / Call Control / Call Forwarding leg minutes.",
     },
@@ -1020,5 +1202,656 @@ export function computeCostOptimizations(params: {
       items: idleUnlockedItems,
     },
     advisories,
+  };
+}
+
+export type BillingMonthDocLike = Pick<
+  ITelnyxBillingMonth,
+  | "monthKey"
+  | "startDate"
+  | "endDate"
+  | "isCurrentMonth"
+  | "currency"
+  | "totals"
+  | "summaryLines"
+  | "numberBreakdowns"
+  | "smsByProfile"
+  | "voiceByConnection"
+>;
+
+export function normalizePeriodMode(raw?: string | null): BillingPeriodMode {
+  const val = String(raw ?? "").trim().toLowerCase();
+  if (
+    val === "monthly" ||
+    val === "quarterly" ||
+    val === "semiannual" ||
+    val === "yearly" ||
+    val === "custom"
+  ) {
+    return val;
+  }
+  return "monthly";
+}
+
+export function formatRangeLabel(
+  monthKeysDesc: string[],
+  currentMonthKey: string,
+  prefix?: string
+): string {
+  if (monthKeysDesc.length === 0) {
+    return formatMonthLabel(currentMonthKey, true);
+  }
+  const sortedAsc = [...monthKeysDesc].sort((a, b) => a.localeCompare(b));
+  if (sortedAsc.length === 1) {
+    const mk = sortedAsc[0];
+    return formatMonthLabel(mk, mk === currentMonthKey);
+  }
+  const first = formatMonthLabel(sortedAsc[0], false);
+  const lastKey = sortedAsc[sortedAsc.length - 1];
+  const last = formatMonthLabel(lastKey, lastKey === currentMonthKey);
+  const span = `${first} – ${last}`;
+  return prefix ? `${prefix} (${span})` : `${span} (${sortedAsc.length} mo)`;
+}
+
+export function buildAvailableYearsList(
+  monthDocs: BillingMonthDocLike[],
+  currentMonthKey: string
+): BillingAvailableYear[] {
+  const sortedDesc = [...monthDocs].sort((a, b) =>
+    b.monthKey.localeCompare(a.monthKey)
+  );
+  const out: BillingAvailableYear[] = [];
+
+  const rolling12 = sortedDesc.slice(0, 12);
+  if (rolling12.length > 0) {
+    out.push({
+      year: "last_12m",
+      label: `Last 12 Months (${rolling12.length} mo)`,
+      monthsCount: rolling12.length,
+      totalConsumptionCost: round2(
+        rolling12.reduce(
+          (s, m) => s + (m.totals?.totalConsumptionCost ?? 0),
+          0
+        )
+      ),
+      paymentsAmount: round2(
+        rolling12.reduce((s, m) => s + (m.totals?.paymentsAmount ?? 0), 0)
+      ),
+      isRolling12m: true,
+    });
+  }
+
+  const byYear = new Map<string, BillingMonthDocLike[]>();
+  for (const m of sortedDesc) {
+    const y = m.monthKey.slice(0, 4);
+    if (!/^\d{4}$/.test(y)) continue;
+    const arr = byYear.get(y) ?? [];
+    arr.push(m);
+    byYear.set(y, arr);
+  }
+
+  const curYear = currentMonthKey.slice(0, 4);
+  const yearsDesc = [...byYear.keys()].sort((a, b) => b.localeCompare(a));
+  for (const y of yearsDesc) {
+    const docs = byYear.get(y) ?? [];
+    const isYtd = y === curYear;
+    out.push({
+      year: y,
+      label: isYtd
+        ? `Year ${y} (YTD — ${docs.length} mo)`
+        : `Year ${y} (${docs.length} mo)`,
+      monthsCount: docs.length,
+      totalConsumptionCost: round2(
+        docs.reduce((s, m) => s + (m.totals?.totalConsumptionCost ?? 0), 0)
+      ),
+      paymentsAmount: round2(
+        docs.reduce((s, m) => s + (m.totals?.paymentsAmount ?? 0), 0)
+      ),
+      isYtd,
+    });
+  }
+
+  return out;
+}
+
+export function resolvePeriodMonthKeys(input: {
+  availableMonthKeysDesc: string[];
+  currentMonthKey: string;
+  periodMode?: BillingPeriodMode;
+  month?: string;
+  year?: string;
+  fromMonth?: string;
+  toMonth?: string;
+}): {
+  periodMode: BillingPeriodMode;
+  anchorMonth: string;
+  selectedYear: string;
+  fromMonth: string;
+  toMonth: string;
+  selectedMonthKeys: string[];
+  previousMonthKeys: string[];
+  label: string;
+  previousLabel: string;
+} {
+  const mode = input.periodMode ?? "monthly";
+  const allDesc =
+    input.availableMonthKeysDesc.length > 0
+      ? [...input.availableMonthKeysDesc].sort((a, b) => b.localeCompare(a))
+      : [input.currentMonthKey];
+  const latestKey = allDesc[0] ?? input.currentMonthKey;
+  const earliestKey = allDesc[allDesc.length - 1] ?? latestKey;
+
+  const requestedMonth = input.month?.trim();
+  const anchorMonth =
+    requestedMonth && allDesc.includes(requestedMonth)
+      ? requestedMonth
+      : latestKey;
+  const anchorIdx = Math.max(0, allDesc.indexOf(anchorMonth));
+
+  let selectedMonthKeys: string[] = [anchorMonth];
+  let previousMonthKeys: string[] = [];
+  let selectedYear = input.year?.trim() || "last_12m";
+  let label = formatMonthLabel(
+    anchorMonth,
+    anchorMonth === input.currentMonthKey
+  );
+  let previousLabel = "";
+
+  if (mode === "monthly") {
+    selectedMonthKeys = [anchorMonth];
+    if (anchorIdx + 1 < allDesc.length) {
+      previousMonthKeys = [allDesc[anchorIdx + 1]];
+      previousLabel = formatMonthLabel(previousMonthKeys[0], false);
+    }
+    label = formatMonthLabel(
+      anchorMonth,
+      anchorMonth === input.currentMonthKey
+    );
+  } else if (mode === "quarterly") {
+    selectedMonthKeys = allDesc.slice(anchorIdx, anchorIdx + 3);
+    previousMonthKeys = allDesc.slice(anchorIdx + 3, anchorIdx + 6);
+    label = formatRangeLabel(
+      selectedMonthKeys,
+      input.currentMonthKey,
+      "3M Quarter"
+    );
+    previousLabel =
+      previousMonthKeys.length > 0
+        ? formatRangeLabel(previousMonthKeys, input.currentMonthKey, "Prior 3M")
+        : "";
+  } else if (mode === "semiannual") {
+    selectedMonthKeys = allDesc.slice(anchorIdx, anchorIdx + 6);
+    previousMonthKeys = allDesc.slice(anchorIdx + 6, anchorIdx + 12);
+    label = formatRangeLabel(
+      selectedMonthKeys,
+      input.currentMonthKey,
+      "6 Months"
+    );
+    previousLabel =
+      previousMonthKeys.length > 0
+        ? formatRangeLabel(previousMonthKeys, input.currentMonthKey, "Prior 6M")
+        : "";
+  } else if (mode === "yearly") {
+    if (selectedYear !== "last_12m" && /^\d{4}$/.test(selectedYear)) {
+      const yearKeys = allDesc.filter((mk) =>
+        mk.startsWith(`${selectedYear}-`)
+      );
+      if (yearKeys.length > 0) {
+        selectedMonthKeys = yearKeys;
+        const prevYearNum = Number(selectedYear) - 1;
+        const activeMonthSuffixes = new Set(
+          yearKeys.map((mk) => mk.slice(5, 7))
+        );
+        const prevYearMatching = allDesc.filter(
+          (mk) =>
+            mk.startsWith(`${prevYearNum}-`) &&
+            activeMonthSuffixes.has(mk.slice(5, 7))
+        );
+        const prevYearAny = allDesc.filter((mk) =>
+          mk.startsWith(`${prevYearNum}-`)
+        );
+        previousMonthKeys =
+          prevYearMatching.length > 0 ? prevYearMatching : prevYearAny;
+        const isYtd = selectedYear === input.currentMonthKey.slice(0, 4);
+        label = isYtd
+          ? `Year ${selectedYear} YTD (${formatRangeLabel(selectedMonthKeys, input.currentMonthKey)})`
+          : `Year ${selectedYear} (${formatRangeLabel(selectedMonthKeys, input.currentMonthKey)})`;
+        previousLabel =
+          previousMonthKeys.length > 0
+            ? `Year ${prevYearNum} (${previousMonthKeys.length} mo)`
+            : "";
+      } else {
+        selectedYear = "last_12m";
+      }
+    }
+
+    if (selectedYear === "last_12m") {
+      selectedMonthKeys = allDesc.slice(0, 12);
+      previousMonthKeys = allDesc.slice(12, 24);
+      label = formatRangeLabel(
+        selectedMonthKeys,
+        input.currentMonthKey,
+        "Last 12 Months"
+      );
+      previousLabel =
+        previousMonthKeys.length > 0
+          ? formatRangeLabel(
+              previousMonthKeys,
+              input.currentMonthKey,
+              "Prior 12M"
+            )
+          : "";
+    }
+  } else if (mode === "custom") {
+    const rawFrom = input.fromMonth?.trim() || earliestKey;
+    const rawTo = input.toMonth?.trim() || latestKey;
+    const [minKey, maxKey] =
+      rawFrom <= rawTo ? [rawFrom, rawTo] : [rawTo, rawFrom];
+    const customMatches = allDesc.filter(
+      (mk) => mk >= minKey && mk <= maxKey
+    );
+    selectedMonthKeys =
+      customMatches.length > 0 ? customMatches : [anchorMonth];
+
+    const oldestSelected =
+      selectedMonthKeys[selectedMonthKeys.length - 1] ?? anchorMonth;
+    const oldestIdx = allDesc.indexOf(oldestSelected);
+    if (oldestIdx >= 0 && oldestIdx + 1 < allDesc.length) {
+      previousMonthKeys = allDesc.slice(
+        oldestIdx + 1,
+        oldestIdx + 1 + selectedMonthKeys.length
+      );
+    }
+    label = formatRangeLabel(selectedMonthKeys, input.currentMonthKey);
+    previousLabel =
+      previousMonthKeys.length > 0
+        ? formatRangeLabel(
+            previousMonthKeys,
+            input.currentMonthKey,
+            "Prior Period"
+          )
+        : "";
+  }
+
+  const sortedSelAsc = [...selectedMonthKeys].sort((a, b) =>
+    a.localeCompare(b)
+  );
+  const resolvedFrom = sortedSelAsc[0] ?? anchorMonth;
+  const resolvedTo = sortedSelAsc[sortedSelAsc.length - 1] ?? anchorMonth;
+
+  return {
+    periodMode: mode,
+    anchorMonth: resolvedTo,
+    selectedYear,
+    fromMonth: resolvedFrom,
+    toMonth: resolvedTo,
+    selectedMonthKeys,
+    previousMonthKeys,
+    label,
+    previousLabel,
+  };
+}
+
+export function aggregateBillingMonthsData(
+  docsInput: BillingMonthDocLike[],
+  currentMonthKey?: string
+): {
+  monthsCount: number;
+  includedMonths: string[];
+  startDate: string;
+  endDate: string;
+  isCurrentMonth: boolean;
+  currency: string;
+  totals: ITelnyxBillingMonth["totals"];
+  summaryLines: BillingSummaryCategoryLine[];
+  numberBreakdowns: AggregatedNumberChargeItem[];
+  smsByProfile: StoredProfileSmsUsageItem[];
+  voiceByConnection: StoredConnectionVoiceUsageItem[];
+} {
+  const docs = [...docsInput].sort((a, b) =>
+    b.monthKey.localeCompare(a.monthKey)
+  );
+
+  const emptyTotals: ITelnyxBillingMonth["totals"] = {
+    paymentsAmount: 0,
+    paymentsCount: 0,
+    existingMrc: 0,
+    newMrc: 0,
+    newOtc: 0,
+    surcharges: 0,
+    credits: 0,
+    promoCodes: 0,
+    adjustments: 0,
+    didMrcTotal: 0,
+    addonsMrcTotal: 0,
+    cnamMrcTotal: 0,
+    callForwardingMrcTotal: 0,
+    smsFeatureMrcTotal: 0,
+    campaign10DlcMrcTotal: 0,
+    campaign10DlcQuantity: 0,
+    totalFixedCost: 0,
+    smsBaseCost: 0,
+    smsCarrierFeeCost: 0,
+    smsUsageCost: 0,
+    smsParts: 0,
+    smsOutboundCount: 0,
+    smsInboundCount: 0,
+    voiceUsageCost: 0,
+    voiceBilledSec: 0,
+    voiceCallCount: 0,
+    totalMeteredCost: 0,
+    totalConsumptionCost: 0,
+  };
+
+  if (docs.length === 0) {
+    const fallbackKey = currentMonthKey || "2026-01";
+    return {
+      monthsCount: 1,
+      includedMonths: [fallbackKey],
+      startDate: `${fallbackKey}-01`,
+      endDate: `${fallbackKey}-28`,
+      isCurrentMonth: true,
+      currency: "USD",
+      totals: emptyTotals,
+      summaryLines: [],
+      numberBreakdowns: [],
+      smsByProfile: [],
+      voiceByConnection: [],
+    };
+  }
+
+  const latest = docs[0];
+  const earliest = docs[docs.length - 1];
+  const totals = { ...emptyTotals };
+  let dlcQtySum = 0;
+  let dlcQtyMonths = 0;
+
+  // Line aggregation accumulators
+  const lineMap = new Map<
+    string,
+    {
+      name: string;
+      category: BillingSummaryCategoryLine["category"];
+      unitLabel: string;
+      sumExistingQty: number;
+      sumExistingMrc: number;
+      sumNewQty: number;
+      sumNewMrc: number;
+      sumNewOtc: number;
+      sumTotalQty: number;
+      sumTotalAmount: number;
+      activeMonths: number;
+      fallbackUnitRate: number | null;
+    }
+  >();
+
+  const numberMap = new Map<string, AggregatedNumberChargeItem>();
+  const smsMap = new Map<string, StoredProfileSmsUsageItem>();
+  const voiceMap = new Map<string, StoredConnectionVoiceUsageItem>();
+
+  for (const doc of docs) {
+    const t = doc.totals;
+    if (t) {
+      totals.paymentsAmount = round4(
+        totals.paymentsAmount + (t.paymentsAmount ?? 0)
+      );
+      totals.paymentsCount += t.paymentsCount ?? 0;
+      totals.existingMrc = round4(totals.existingMrc + (t.existingMrc ?? 0));
+      totals.newMrc = round4(totals.newMrc + (t.newMrc ?? 0));
+      totals.newOtc = round4(totals.newOtc + (t.newOtc ?? 0));
+      totals.surcharges = round4(totals.surcharges + (t.surcharges ?? 0));
+      totals.credits = round4(totals.credits + (t.credits ?? 0));
+      totals.promoCodes = round4(totals.promoCodes + (t.promoCodes ?? 0));
+      totals.adjustments = round4(totals.adjustments + (t.adjustments ?? 0));
+      totals.didMrcTotal = round4(totals.didMrcTotal + (t.didMrcTotal ?? 0));
+      totals.addonsMrcTotal = round4(
+        totals.addonsMrcTotal + (t.addonsMrcTotal ?? 0)
+      );
+      totals.cnamMrcTotal = round4(totals.cnamMrcTotal + (t.cnamMrcTotal ?? 0));
+      totals.callForwardingMrcTotal = round4(
+        totals.callForwardingMrcTotal + (t.callForwardingMrcTotal ?? 0)
+      );
+      totals.smsFeatureMrcTotal = round4(
+        totals.smsFeatureMrcTotal + (t.smsFeatureMrcTotal ?? 0)
+      );
+      totals.campaign10DlcMrcTotal = round4(
+        totals.campaign10DlcMrcTotal + (t.campaign10DlcMrcTotal ?? 0)
+      );
+      if ((t.campaign10DlcQuantity ?? 0) > 0) {
+        dlcQtySum += t.campaign10DlcQuantity;
+        dlcQtyMonths += 1;
+      }
+      totals.totalFixedCost = round4(
+        totals.totalFixedCost + (t.totalFixedCost ?? 0)
+      );
+      totals.smsBaseCost = round4(totals.smsBaseCost + (t.smsBaseCost ?? 0));
+      totals.smsCarrierFeeCost = round4(
+        totals.smsCarrierFeeCost + (t.smsCarrierFeeCost ?? 0)
+      );
+      totals.smsUsageCost = round4(totals.smsUsageCost + (t.smsUsageCost ?? 0));
+      totals.smsParts += t.smsParts ?? 0;
+      totals.smsOutboundCount += t.smsOutboundCount ?? 0;
+      totals.smsInboundCount += t.smsInboundCount ?? 0;
+      totals.voiceUsageCost = round4(
+        totals.voiceUsageCost + (t.voiceUsageCost ?? 0)
+      );
+      totals.voiceBilledSec += t.voiceBilledSec ?? 0;
+      totals.voiceCallCount += t.voiceCallCount ?? 0;
+      totals.totalMeteredCost = round4(
+        totals.totalMeteredCost + (t.totalMeteredCost ?? 0)
+      );
+      totals.totalConsumptionCost = round4(
+        totals.totalConsumptionCost + (t.totalConsumptionCost ?? 0)
+      );
+    }
+
+    for (const l of doc.summaryLines ?? []) {
+      let entry = lineMap.get(l.alias);
+      if (!entry) {
+        entry = {
+          name: l.name,
+          category: l.category,
+          unitLabel: l.unitLabel,
+          sumExistingQty: 0,
+          sumExistingMrc: 0,
+          sumNewQty: 0,
+          sumNewMrc: 0,
+          sumNewOtc: 0,
+          sumTotalQty: 0,
+          sumTotalAmount: 0,
+          activeMonths: 0,
+          fallbackUnitRate: l.unitRateEstimate,
+        };
+        lineMap.set(l.alias, entry);
+      }
+      entry.sumExistingQty += l.existingQuantity ?? 0;
+      entry.sumExistingMrc = round4(
+        entry.sumExistingMrc + (l.existingMrc ?? 0)
+      );
+      entry.sumNewQty += l.newQuantity ?? 0;
+      entry.sumNewMrc = round4(entry.sumNewMrc + (l.newMrc ?? 0));
+      entry.sumNewOtc = round4(entry.sumNewOtc + (l.newOtc ?? 0));
+      entry.sumTotalQty += l.totalQuantity ?? 0;
+      entry.sumTotalAmount = round4(
+        entry.sumTotalAmount + (l.totalAmount ?? 0)
+      );
+      if ((l.totalQuantity ?? 0) > 0 || (l.totalAmount ?? 0) > 0) {
+        entry.activeMonths += 1;
+      }
+      if (entry.fallbackUnitRate === null && l.unitRateEstimate !== null) {
+        entry.fallbackUnitRate = l.unitRateEstimate;
+      }
+    }
+
+    for (const nb of doc.numberBreakdowns ?? []) {
+      const existing = numberMap.get(nb.phoneDigits);
+      const billedInThisMonth =
+        (nb.totalMrc ?? 0) > 0 || (nb.otcCost ?? 0) > 0 ? 1 : 0;
+      if (!existing) {
+        numberMap.set(nb.phoneDigits, {
+          ...nb,
+          monthsBilled: Math.max(1, billedInThisMonth),
+          avgMonthlyMrc: round4(nb.totalMrc),
+        });
+      } else {
+        existing.baseDidMrc = round4(existing.baseDidMrc + nb.baseDidMrc);
+        existing.smsMrc = round4(existing.smsMrc + nb.smsMrc);
+        existing.callForwardingMrc = round4(
+          existing.callForwardingMrc + nb.callForwardingMrc
+        );
+        existing.cnamMrc = round4(existing.cnamMrc + nb.cnamMrc);
+        existing.otherMrc = round4(existing.otherMrc + nb.otherMrc);
+        existing.otcCost = round4(existing.otcCost + nb.otcCost);
+        existing.totalMrc = round4(existing.totalMrc + nb.totalMrc);
+        existing.monthsBilled += billedInThisMonth;
+        existing.avgMonthlyMrc = round4(
+          existing.totalMrc / Math.max(1, existing.monthsBilled)
+        );
+      }
+    }
+
+    for (const s of doc.smsByProfile ?? []) {
+      const key = `${s.profileId}::${s.direction}::${s.messageType}`;
+      const existing = smsMap.get(key);
+      if (!existing) {
+        smsMap.set(key, { ...s });
+      } else {
+        existing.sent += s.sent;
+        existing.delivered += s.delivered;
+        existing.received += s.received;
+        existing.parts += s.parts;
+        existing.baseCost = round4(existing.baseCost + s.baseCost);
+        existing.carrierFeeCost = round4(
+          existing.carrierFeeCost + s.carrierFeeCost
+        );
+        existing.totalCost = round4(existing.totalCost + s.totalCost);
+      }
+    }
+
+    for (const v of doc.voiceByConnection ?? []) {
+      const key = `${v.connectionId}::${v.connectionName.toLowerCase()}::${v.direction}`;
+      const existing = voiceMap.get(key);
+      if (!existing) {
+        voiceMap.set(key, { ...v });
+      } else {
+        existing.totalCalls += v.totalCalls;
+        existing.billableCalls += v.billableCalls;
+        existing.billedSec += v.billedSec;
+        existing.cost = round4(existing.cost + v.cost);
+      }
+    }
+  }
+
+  totals.campaign10DlcQuantity =
+    dlcQtyMonths > 0 ? Math.round(dlcQtySum / dlcQtyMonths) : 0;
+
+  const summaryLines: BillingSummaryCategoryLine[] = [];
+  for (const [alias, e] of lineMap.entries()) {
+    const isCumulativeEvent =
+      e.category === "payment" || e.category === "credit";
+    const denom = Math.max(1, e.activeMonths || docs.length);
+
+    const existingQuantity = isCumulativeEvent
+      ? e.sumExistingQty
+      : Math.round(e.sumExistingQty / denom);
+    const totalQuantity = isCumulativeEvent
+      ? e.sumTotalQty
+      : Math.max(existingQuantity, Math.round(e.sumTotalQty / denom));
+
+    const unitRateEstimate = isCumulativeEvent
+      ? null
+      : e.sumExistingQty > 0 && e.sumExistingMrc > 0
+        ? round4(e.sumExistingMrc / e.sumExistingQty)
+        : e.sumTotalQty > 0 && e.sumTotalAmount > 0
+          ? round4(e.sumTotalAmount / e.sumTotalQty)
+          : e.fallbackUnitRate;
+
+    summaryLines.push({
+      alias,
+      name: e.name,
+      category: e.category,
+      existingQuantity,
+      existingMrc: round4(e.sumExistingMrc),
+      newQuantity: e.sumNewQty,
+      newMrc: round4(e.sumNewMrc),
+      newOtc: round4(e.sumNewOtc),
+      totalQuantity,
+      unitRateEstimate,
+      totalAmount: round4(e.sumTotalAmount),
+      unitLabel: e.unitLabel,
+    });
+  }
+
+  return {
+    monthsCount: docs.length,
+    includedMonths: docs.map((d) => d.monthKey),
+    startDate: earliest.startDate,
+    endDate: latest.endDate,
+    isCurrentMonth:
+      docs.length === 1 &&
+      (latest.isCurrentMonth || latest.monthKey === currentMonthKey),
+    currency: latest.currency || "USD",
+    totals,
+    summaryLines,
+    numberBreakdowns: [...numberMap.values()].sort(
+      (a, b) => b.totalMrc - a.totalMrc
+    ),
+    smsByProfile: [...smsMap.values()],
+    voiceByConnection: [...voiceMap.values()],
+  };
+}
+
+export function computePeriodComparison(params: {
+  selectedDocs: BillingMonthDocLike[];
+  previousDocs: BillingMonthDocLike[];
+  previousLabel: string;
+}): BillingPeriodComparison | null {
+  if (params.previousDocs.length === 0 || params.selectedDocs.length === 0) {
+    return null;
+  }
+
+  const selCount = params.selectedDocs.length;
+  const prevCount = params.previousDocs.length;
+  const selTotal = params.selectedDocs.reduce(
+    (s, d) => s + (d.totals?.totalConsumptionCost ?? 0),
+    0
+  );
+  const rawPrevTotal = params.previousDocs.reduce(
+    (s, d) => s + (d.totals?.totalConsumptionCost ?? 0),
+    0
+  );
+  const rawPrevFixed = params.previousDocs.reduce(
+    (s, d) => s + (d.totals?.totalFixedCost ?? 0),
+    0
+  );
+  const rawPrevMetered = params.previousDocs.reduce(
+    (s, d) => s + (d.totals?.totalMeteredCost ?? 0),
+    0
+  );
+
+  // Normalize prior total if month counts differ so % change is always apples-to-apples
+  const scale = selCount === prevCount ? 1 : selCount / prevCount;
+  const prevTotalSpend = round2(rawPrevTotal * scale);
+  const prevFixedCost = round2(rawPrevFixed * scale);
+  const prevMeteredCost = round2(rawPrevMetered * scale);
+  const deltaAmount = round2(selTotal - prevTotalSpend);
+  const deltaPct =
+    prevTotalSpend > 0
+      ? round2(((selTotal - prevTotalSpend) / prevTotalSpend) * 100)
+      : null;
+
+  const label =
+    selCount === prevCount
+      ? params.previousLabel
+      : `${params.previousLabel} (avg-adjusted)`;
+
+  return {
+    prevLabel: label,
+    prevMonthsCount: prevCount,
+    prevTotalSpend,
+    prevFixedCost,
+    prevMeteredCost,
+    deltaAmount,
+    deltaPct,
   };
 }
