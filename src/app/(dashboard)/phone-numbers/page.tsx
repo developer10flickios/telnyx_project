@@ -1304,13 +1304,19 @@ function PhoneNumbersContent() {
                     <th className="whitespace-nowrap px-4 py-2.5 font-medium">
                       Phone Number
                     </th>
-                    <th className="px-4 py-2.5 font-medium">Released At</th>
-                    <th className="px-4 py-2.5 font-medium">Released By</th>
-                    <th className="px-4 py-2.5 font-medium">Reason</th>
+                    <th className="whitespace-nowrap px-4 py-2.5 font-medium">
+                      Released At
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-2.5 font-medium">
+                      Released By
+                    </th>
+                    <th className="min-w-[300px] px-4 py-2.5 font-medium">
+                      Reason
+                    </th>
                     <th className="px-4 py-2.5 font-medium">
                       Previous Project, Tags &amp; Note
                     </th>
-                    <th className="px-4 py-2.5 font-medium">
+                    <th className="whitespace-nowrap px-4 py-2.5 font-medium">
                       Last Used Before Release
                     </th>
                   </tr>
@@ -1326,13 +1332,15 @@ function PhoneNumbersContent() {
                         <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold">
                           <CopyablePhone value={r.phoneNumber} />
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="whitespace-nowrap px-4 py-3">
                           {formatDateTime(r.releasedAt)}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="whitespace-nowrap px-4 py-3">
                           {r.releasedByEmail || "—"}
                         </td>
-                        <td className="px-4 py-3">{r.releaseReason || "—"}</td>
+                        <td className="min-w-[300px] max-w-md px-4 py-3 text-[13px] leading-snug text-foreground">
+                          {r.releaseReason || "—"}
+                        </td>
                         <td className="max-w-sm px-4 py-3">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-semibold">
@@ -1361,7 +1369,7 @@ function PhoneNumbersContent() {
                             </div>
                           ) : null}
                         </td>
-                        <td className="px-4 py-3 text-muted-foreground">
+                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                           {formatDateTime(r.snapshot?.lastUsedAt)}
                         </td>
                       </tr>

@@ -1,15 +1,62 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Trash2 } from "lucide-react";
+import { AlertTriangle, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CopyablePhone } from "@/components/telnyx/copyable-phone";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/form-controls";
 import { Dialog } from "@/components/ui/overlays";
-import { formatPhoneDisplay, formatRelativeAge } from "@/lib/utils";
+import { formatPhoneDisplay, formatRelativeAge, formatUsd } from "@/lib/utils";
 import type { TelnyxNumberRow } from "@/types/telnyx";
+
+function buildSuggestedReleaseReason(numbers: TelnyxNumberRow[] | null): string {
+  if (!numbers?.length) return "";
+  if (numbers.length === 1) {
+    const n = numbers[0];
+    const head =
+      !n.product || n.product === "Unassigned"
+        ? "Unassigned"
+        : `Unused ${n.product} number`;
+    const configParts: string[] = [];
+    if (!n.messagingProfileId) configParts.push("no profile");
+    else if (n.profileName) configParts.push(`profile ${n.profileName}`);
+    if (!n.campaignId) configParts.push("no 10DLC");
+    const hasFwd = Boolean(n.voiceForwardingEnabled && n.voiceForwardsTo);
+    const hasConn = Boolean(n.connectionId || n.connectionName);
+    if (!hasFwd && !hasConn) configParts.push("no voice/forwarding");
+    else if (hasFwd && n.voiceForwardsTo) {
+      configParts.push(`CF -> ${n.voiceForwardsTo}`);
+    }
+
+    const totalSms = (n.outboundCountTotal ?? 0) + (n.inboundCountTotal ?? 0);
+    const smsText =
+      totalSms === 0
+        ? "0 SMS"
+        : n.outboundCountTotal === 0
+          ? "0 outbound SMS"
+          : `${totalSms} SMS`;
+    const callText =
+      (n.callCountTotal ?? 0) === 0
+        ? "0 calls"
+        : n.activityBucket === "idle_30d_plus"
+          ? "idle 30+ days"
+          : `${n.callCountTotal} calls`;
+    const mrc = formatUsd(n.monthlyCost ?? 1);
+    const configStr =
+      configParts.length > 0 ? ` — ${configParts.join(", ")}` : "";
+    return `${head}${configStr}; ${smsText} & ${callText} (${mrc}/mo).`;
+  }
+
+  const totalMrc = numbers.reduce((acc, n) => acc + (n.monthlyCost ?? 1), 0);
+  const products = [...new Set(numbers.map((n) => n.product || "Unassigned"))];
+  const prodLabel =
+    products.length === 1 && products[0] === "Unassigned"
+      ? "Unassigned numbers"
+      : `Unused numbers (${products.join(", ")})`;
+  return `${prodLabel} — no active traffic; released ${numbers.length} lines (${formatUsd(totalMrc)}/mo total).`;
+}
 
 export function ReleaseNumberDialog({
   numbers,
@@ -23,6 +70,11 @@ export function ReleaseNumberDialog({
   const queryClient = useQueryClient();
   const [reason, setReason] = useState("");
   const [token, setToken] = useState("");
+
+  const suggestedReason = useMemo(
+    () => buildSuggestedReleaseReason(numbers),
+    [numbers]
+  );
 
   const riskWarnings = useMemo(() => {
     if (!numbers?.length) return [];
@@ -150,11 +202,26 @@ export function ReleaseNumberDialog({
         </div>
 
         <div>
-          <Label>Audit Reason *</Label>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <Label className="mb-0">Audit Reason *</Label>
+            {suggestedReason ? (
+              <button
+                type="button"
+                onClick={() => setReason(suggestedReason)}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+              >
+                <Sparkles className="h-3 w-3" />
+                Auto-fill clear reason
+              </button>
+            ) : null}
+          </div>
           <Input
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Why are these numbers being released? (min 3 chars)"
+            placeholder={
+              suggestedReason ||
+              "e.g. Unassigned — no profile, no 10DLC, no voice/forwarding; 0 SMS & 0 calls ($1.00/mo)."
+            }
           />
         </div>
 

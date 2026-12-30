@@ -254,7 +254,7 @@ function SingleQuickMarkForm({
           rows={3}
           value={purposeNote}
           onChange={(e) => setPurposeNote(e.target.value)}
-          placeholder="Add manual note: kis client/flow me use ho raha hai, webhook ya forwarding purpose…"
+          placeholder="Add manual usage note: which client, project, webhook, or forwarding flow uses this number…"
         />
       </div>
 
